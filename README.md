@@ -27,7 +27,7 @@ python -m pip install -r sender/requirements.txt
 python sender/sender.py
 ```
 
-The first scan will make macOS ask for Bluetooth permission. The app does not poll the clipboard; it reads plain text only when **Paste** is pressed.
+The first scan will make macOS ask for Bluetooth permission. The app does not poll the clipboard; **Paste** reads plain text only when pressed and sends it directly to the stick without showing it in the app.
 
 On macOS, the device ownership token is stored in Keychain. The sender reconnects only long enough to authenticate and transmit one requested action.
 

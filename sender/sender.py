@@ -207,12 +207,18 @@ class SenderApp(ttk.Frame):
 
     def type_clipboard(self) -> None:
         try:
-            self.text.delete("1.0", tk.END)
-            self.text.insert("1.0", self.root.clipboard_get())
-        except tk.TclError:
-            messagebox.showwarning(APP_NAME, "The clipboard does not contain plain text.")
+            device = self._selected_device()
+            payload = validate_ascii_text(self.root.clipboard_get())
+            persist = self.persist.get()
+        except (tk.TclError, ValueError) as error:
+            if isinstance(error, tk.TclError):
+                messagebox.showwarning(APP_NAME, "The clipboard does not contain plain text.")
+            else:
+                messagebox.showwarning(APP_NAME, str(error))
             return
-        self.type_text()
+
+        self.status.set("Sending clipboard text…")
+        self._send_payload(device, payload, persist)
 
     def repeat_last(self) -> None:
         self._send_simple_command(CMD_REPEAT, "Asking stick to repeat its last text…")
