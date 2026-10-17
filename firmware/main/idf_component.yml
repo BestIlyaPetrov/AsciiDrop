@@ -1,0 +1,5 @@
+## ESP-IDF Component Manager manifest.
+## This is the same TinyUSB package used by Espressif's official HID example.
+dependencies:
+  espressif/esp_tinyusb:
+    version: "^2.0.1~1"
