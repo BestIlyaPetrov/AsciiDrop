@@ -1,25 +1,61 @@
-# KeyRelay prototype
+# KeyRelay
 
-KeyRelay is a local-only proof of concept for a Waveshare ESP32-S3-GEEK stick:
+KeyRelay lets your Mac send text to another computer through a small ESP32-S3 USB stick. The stick appears to the receiving computer as an ordinary USB keyboard, so nothing needs to be installed on that computer.
 
 ```text
-Tkinter app on a Mac -- encrypted BLE -- ESP32-S3-GEEK -- USB HID keyboard -- focused app on a PC
+Mac sender app  -- encrypted Bluetooth --  KeyRelay stick  -- USB keyboard -- target computer
 ```
 
-The target computer needs no companion software. It sees the stick as a normal USB keyboard.
+It is useful when setting up a new machine: copy a password from your password manager on the Mac, click **Paste**, and KeyRelay types it into the focused field on the new computer. It also works well for pasting commands from ChatGPT (or any other app) directly into a terminal on that computer.
 
-## What is here
+> Treat the target computer's focused field as the destination. KeyRelay types immediately; it does not know whether the cursor is in a password field, terminal, chat, or document.
 
-- `firmware/` — ESP-IDF C firmware. It follows Espressif's TinyUSB HID example, adds a BLE GATT receiver, a pairing/owner flow, repeat-last text, the BOOT button behavior, LCD status, and a USB CDC diagnostic port for development.
-- `sender/` — a user-driven Python/Tkinter Mac app. It scans, claims a device after physical confirmation, gets text from a text box or the clipboard only when clicked, and sends it over BLE.
-- `swift-client/` — a separate native SwiftUI macOS client for the same stick; see its README for build and run steps.
-- `tests/` — unit tests for the byte protocol shared by the sender and firmware.
+## What it does
 
-This is deliberately an **ASCII / US-keyboard-layout V1**. USB keyboards send key positions, not universal Unicode characters. Emoji and accented characters are rejected before sending.
+- Sends text from a Mac to a nearby KeyRelay stick over Bluetooth Low Energy.
+- Types that text as USB HID keyboard input on the computer the stick is plugged into.
+- Works with computers that accept a standard USB keyboard; no target-side app, driver, account, or network connection is needed.
+- Lets the stick repeat the most recently received text, and stop typing from either the Mac app or the stick's BOOT button.
+- Keeps device ownership on the sending Mac. Pairing a new Mac requires a physical action on the stick plus its displayed code.
 
-## Run the Mac sender
+## Project layout
 
-Use a virtual environment so its BLE dependency does not alter the Mac's system Python:
+- `sender/` — Python/Tkinter sender for macOS.
+- `swift-client/` — native SwiftUI macOS sender; see its [README](swift-client/README.md).
+- `firmware/` — ESP-IDF firmware for the Waveshare ESP32-S3-GEEK stick.
+- `tests/` — protocol tests shared by the sender and firmware.
+
+## Everyday use
+
+1. Plug the KeyRelay stick into the computer you want to type on.
+2. On the Mac that owns the stick, open either sender app and click **Scan**.
+3. Select the stick.
+4. Put the cursor in the destination field or terminal on the target computer.
+5. Choose one of these actions on the Mac:
+   - **Paste** — reads the current plain-text clipboard only when clicked and types it on the target computer. This is the quick path for passwords copied from a password manager.
+   - **Type** — sends the text in the app's editor. This is handy for commands or multi-line snippets copied from ChatGPT.
+   - **Repeat last** — types the stick's most recently received text again.
+   - **Stop** — stops typing in progress.
+
+The target computer receives keypresses, not a clipboard update. If you are sending a command to a terminal, review it before sending—then press Enter yourself unless the text intentionally includes a newline.
+
+### First-time pairing
+
+1. Plug the stick in normally.
+2. Hold **BOOT** for three seconds. Its display shows a four-digit code for one minute.
+3. Open a sender app, click **Scan**, select `KeyRelay`, enter the displayed code, and click **Claim selected**.
+4. The sender saves an owner token in the Mac Keychain. Future sends authenticate with that token.
+
+The BOOT button also provides simple local control:
+
+- Short press while idle: repeat the last received text.
+- Press while typing: stop immediately.
+- Hold for three seconds: open the pairing window.
+- Hold while plugging the stick into the development Mac: enter firmware download mode.
+
+## Run the Python macOS sender
+
+Requires Python 3 and macOS Bluetooth permission.
 
 ```bash
 python3 -m venv .venv
@@ -28,77 +64,63 @@ python -m pip install -r sender/requirements.txt
 python sender/sender.py
 ```
 
-The first scan will make macOS ask for Bluetooth permission. The app does not poll the clipboard; **Paste** reads plain text only when pressed and sends it directly to the stick without showing it in the app.
+The first scan prompts for Bluetooth access. On macOS, owner tokens are stored in Keychain. The app reads the clipboard only at the moment you press **Paste**; it does not watch or copy clipboard contents in the background.
 
-On macOS, the device ownership token is stored in Keychain. The sender reconnects only long enough to authenticate and transmit one requested action.
+## Run the native macOS sender
 
-## Build the stick firmware
-
-Install the current ESP-IDF tools for macOS using Espressif's installer or VS Code extension. With the EIM installation on this Mac, activate ESP-IDF in each new Terminal window before using `idf.py`:
+The native SwiftUI client needs no third-party packages:
 
 ```bash
-source "/Users/ilyapetrov/.espressif/tools/activate_idf_v6.1.sh"
+cd swift-client
+sh build.sh
+open build/KeyRelay.app
+```
+
+See [swift-client/README.md](swift-client/README.md) for details.
+
+## Firmware
+
+The firmware targets the Waveshare ESP32-S3-GEEK and uses ESP-IDF, TinyUSB, and NimBLE. To build it, activate your ESP-IDF environment and run:
+
+```bash
 cd firmware
 idf.py set-target esp32s3
 idf.py build
 ```
 
-The first build downloads Espressif's open-source `esp_tinyusb` package automatically. Its exact resolved versions are recorded in `firmware/dependencies.lock`; do not add `firmware/managed_components/` to source control.
+To flash or recover the stick:
 
-There is intentionally no custom flashing program in this repository. `idf.py flash` is Espressif's supported wrapper around the maintained open-source `esptool.py` flasher.
-
-## Flash or recover the stick
-
-1. Unplug the stick.
-2. Hold its **BOOT** button.
-3. While still holding BOOT, plug the stick directly into the development Mac.
-4. Release BOOT. The ESP32 ROM downloader appears as a serial port, rather than running the keyboard firmware.
-5. Find the port, usually a path beginning with `/dev/cu.usbmodem`:
-
-   ```bash
-   ls /dev/cu.usbmodem*
-   ```
-
-6. Flash with ESP-IDF:
+1. Unplug it.
+2. Hold **BOOT** while plugging it directly into the development Mac, then release it.
+3. Find the serial port, usually `/dev/cu.usbmodem*`.
+4. Flash it with ESP-IDF:
 
    ```bash
    cd firmware
    idf.py -p /dev/cu.usbmodemYOUR_PORT flash
    ```
 
-7. Unplug and reconnect normally, without holding BOOT. The stick runs the new firmware.
+5. Unplug and reconnect the stick normally.
 
-This recovery route works even when the installed firmware currently appears only as a keyboard. It is not JTAG flashing.
+The development build exposes both a keyboard and a TinyUSB CDC diagnostics serial port. A release build can omit the diagnostics interface to enumerate as keyboard-only.
 
-## First pairing and use
+## Security and limitations
 
-1. Flash the firmware and reconnect the stick normally.
-2. Hold BOOT for three seconds. The display shows a four-digit pairing code for one minute.
-3. Start the sender, click **Scan**, select `KeyRelay`, type the code into **Pairing code shown on stick**, then click **Claim selected**.
-4. The stick saves a random owner token; the Mac saves its copy in Keychain.
-5. Click **Type** to send the text box contents, or **Paste** to send the current clipboard contents. The stick types immediately into whichever application owns the keyboard focus.
+KeyRelay is designed to make a physical, local workflow more convenient—not to make typing magically risk-free.
 
-The BOOT button is intentionally simple:
+- Bluetooth commands require an encrypted connection and the owner token.
+- Claiming or replacing an owner requires a physical pairing window and the code shown on the stick.
+- The sender never displays clipboard text after **Paste**, but the source app and macOS clipboard retain it under their normal behavior. Clear or replace the clipboard after handling a secret if needed.
+- The current protocol is limited to **ASCII with a US keyboard layout**, up to 4,096 bytes. Emoji, accented characters, and other Unicode text are rejected before sending.
+- The stick types into whichever application currently has keyboard focus. Check focus before sending secrets or commands.
+- **Remember last text after unplugging** is off by default. Leave it off for passwords and other secrets, since enabling it allows the stick to retain the last payload across unplugging.
 
-- Short press while idle: type the last received text again.
-- Press while typing: stop immediately.
-- Hold for three seconds: open the physical pairing window.
-- Hold while plugging in: enter ROM download mode for firmware flashing.
+## Development notes
 
-## Development USB mode
+The BLE protocol is intentionally small: after authentication, the sender transfers a bounded payload with a CRC32 and then asks the stick to type it. The matching definitions live in `sender/protocol.py` and `firmware/main/protocol.h`; keep them in sync when changing the protocol.
 
-The development firmware uses a TinyUSB composite device:
+Run the protocol tests with:
 
-```text
-KeyRelay Keyboard  +  KeyRelay diagnostics serial port
+```bash
+python -m unittest discover -s tests
 ```
-
-That gives us keyboard behavior and live text logs over the same USB-OTG device stack. It is **not** simultaneous hardware USB Serial/JTAG and USB-OTG: the ESP32-S3 has only one internal USB PHY. The serial diagnostic port is a regular USB CDC interface supplied by TinyUSB.
-
-For a release build, remove the CDC descriptor and its Kconfig setting so the stick enumerates as keyboard-only.
-
-## Security model and current limits
-
-The firmware requires an encrypted BLE GATT connection, a physical one-minute enrollment window, the display code, and the owner token for each typing command. A long physical press is required to replace the owner.
-
-The firmware has now been flashed and starts on the actual board. The display-window configuration was corrected for the Waveshare 240x135 panel; flash this rebuilt image and verify the screen, keyboard enumeration, and BLE typing flow before using it for anything sensitive. Do not use it for passwords, secrets, or unattended typing until that validation is complete.
