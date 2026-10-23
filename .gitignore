@@ -5,3 +5,5 @@ firmware/build/
 firmware/managed_components/
 firmware/sdkconfig
 .serena
+swift-client/.build/
+swift-client/build/

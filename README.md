@@ -12,6 +12,7 @@ The target computer needs no companion software. It sees the stick as a normal U
 
 - `firmware/` — ESP-IDF C firmware. It follows Espressif's TinyUSB HID example, adds a BLE GATT receiver, a pairing/owner flow, repeat-last text, the BOOT button behavior, LCD status, and a USB CDC diagnostic port for development.
 - `sender/` — a user-driven Python/Tkinter Mac app. It scans, claims a device after physical confirmation, gets text from a text box or the clipboard only when clicked, and sends it over BLE.
+- `swift-client/` — a separate native SwiftUI macOS client for the same stick; see its README for build and run steps.
 - `tests/` — unit tests for the byte protocol shared by the sender and firmware.
 
 This is deliberately an **ASCII / US-keyboard-layout V1**. USB keyboards send key positions, not universal Unicode characters. Emoji and accented characters are rejected before sending.
