@@ -24,7 +24,7 @@ Plug the stick into the target computer and launch the app. It scans automatical
 - **Upgrading from four-digit pairing?** Flash the new firmware and forget the old Bluetooth device in macOS System Settings. Pair again to create a new owner key.
 - **New pairing?** Select the stick, hold BOOT for three seconds and click **Pair**. Enter the six digits shown on the stick in the macOS Bluetooth dialog. Finish within one minute. If the stick does not show a fresh passkey, cancel and check for an existing Bluetooth bond.
 
-After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Connected** before sending. If a transfer is interrupted, check the target before resending. AsciiDrop never resends automatically.
+After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Device Connected** before sending. If a transfer is interrupted, check the target before resending. AsciiDrop never resends automatically.
 
 Use **Settings → Reconnect** to retry after a Keychain access problem. **Pair or switch stick** opens discovery. **Back** returns to your existing stick. **Forget stick** deletes the selected stick's shared Keychain entry after confirmation. Quit the native app before switching to the Python sender so the stick can advertise again.
 

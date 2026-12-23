@@ -22,10 +22,6 @@ private struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Image(nsImage: NSApp.applicationIconImage)
-                    .resizable()
-                    .frame(width: 36, height: 36)
-                    .accessibilityHidden(true)
                 Circle()
                     .fill(client.state == .connected ? Color.green : Color.orange)
                     .frame(width: 9, height: 9)

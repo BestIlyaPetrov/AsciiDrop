@@ -14,7 +14,7 @@ final class AsciiDropClient: NSObject, ObservableObject {
         case searching = "Searching…"
         case connecting = "Connecting…"
         case authenticating = "Authenticating…"
-        case connected = "Connected"
+        case connected = "Device Connected"
         case failed = "Needs attention"
     }
 
