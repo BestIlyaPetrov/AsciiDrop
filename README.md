@@ -28,8 +28,8 @@ It is useful when setting up a new machine: copy a password from your password m
 ## Everyday use
 
 1. Plug the KeyRelay stick into the computer you want to type on.
-2. On the Mac that owns the stick, open either sender app and click **Scan**.
-3. Select the stick.
+2. Open the native Mac app and wait for **Connected**. In the Python sender, click **Scan** and select the stick.
+3. If the native app has no preferred stick yet, select your previously paired stick and click **Use saved key** once.
 4. Put the cursor in the destination field or terminal on the target computer.
 5. Choose one of these actions on the Mac:
    - **Paste** — reads the current plain-text clipboard only when clicked and types it on the target computer. This is the quick path for passwords copied from a password manager.
@@ -43,7 +43,7 @@ The target computer receives keypresses, not a clipboard update. If you are send
 
 1. Plug the stick in normally.
 2. Hold **BOOT** for three seconds. Its display shows a four-digit code for one minute.
-3. Open a sender app, click **Scan**, select `KeyRelay`, enter the displayed code, and click **Claim selected**.
+3. In the native Mac app, select `KeyRelay`, enter the displayed code, and click **Pair**. In the Python sender, use **Scan** and **Claim selected**.
 4. The sender saves an owner token in the Mac Keychain. Future sends authenticate with that token.
 
 The BOOT button also provides simple local control:

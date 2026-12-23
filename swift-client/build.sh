@@ -10,7 +10,8 @@ else
     swift build -c release
 fi
 mkdir -p build
-swiftc -sdk "$sdk" Sources/KeyRelayMac/Protocol.swift Tests/ProtocolCheck.swift -o build/ProtocolCheck
+swiftc -sdk "$sdk" Sources/KeyRelayMac/Protocol.swift Sources/KeyRelayMac/Stick.swift \
+    Sources/KeyRelayMac/TokenStore.swift Tests/ProtocolCheck.swift -o build/ProtocolCheck
 build/ProtocolCheck
 mkdir -p build/KeyRelay.app/Contents/MacOS
 cp .build/release/KeyRelayMac build/KeyRelay.app/Contents/MacOS/KeyRelayMac

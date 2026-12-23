@@ -4,7 +4,7 @@ This is a separate SwiftUI client for the existing KeyRelay stick. It uses macOS
 
 ## Build and run on this Mac
 
-The Apple Command Line Tools already installed on this Mac are enough. In Terminal, from the repository root:
+With Apple Command Line Tools installed, run these commands in Terminal from the repository root.
 
 ```sh
 cd swift-client
@@ -18,7 +18,14 @@ No Apple Developer account, App Store review, or notarization is needed to run t
 
 ## Use
 
-Plug the KeyRelay stick into the target computer, launch this app on your Mac, and click **Scan**. Select the stick. If it has already been claimed by the Python client on this Mac, this app reads the same owner token from Keychain. Otherwise, hold the stick's BOOT button for three seconds, enter the displayed four-digit code, and click **Claim selected**.
+Plug the stick into the target computer and launch the app. It scans automatically.
+
+- **Already paired on this Mac?** Select your stick and click **Use saved key** once. This works with keys saved by the earlier Swift app or the Python sender in macOS Keychain.
+- **New stick?** Select it, hold BOOT for three seconds, enter the displayed four-digit code and click **Pair**. Pairing replaces the stick's previous owner key.
+
+After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Connected** before sending. If a transfer is interrupted, check the target before resending. KeyRelay never resends automatically.
+
+Use **Settings → Reconnect** to retry after a Keychain access problem. **Pair or switch stick** opens discovery. **Back** returns to your existing stick. **Forget stick** deletes the selected stick's shared Keychain entry after confirmation. Quit the native app before switching to the Python sender so the stick can advertise again.
 
 **Type** sends the visible text box. **Paste** reads plain text from the clipboard at click time and sends it without showing it in the app. The stick types into the field focused on the target computer. **Repeat last** and **Stop** send the matching stick commands. The check box controls whether the stick keeps the last text after unplugging; the stick can still repeat the last text while it remains powered, even when the box is off.
 

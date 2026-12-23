@@ -1,0 +1,17 @@
+import Foundation
+
+struct Stick: Identifiable, Equatable {
+    let id: UUID
+    let name: String
+
+    static func preferred(in defaults: UserDefaults = .standard) -> Stick? {
+        guard let value = defaults.string(forKey: "preferredDeviceID"),
+              let id = UUID(uuidString: value) else { return nil }
+        return Stick(id: id, name: defaults.string(forKey: "preferredDeviceName") ?? "KeyRelay")
+    }
+
+    static func remember(_ stick: Stick?, in defaults: UserDefaults = .standard) {
+        defaults.set(stick?.id.uuidString, forKey: "preferredDeviceID")
+        defaults.set(stick?.name, forKey: "preferredDeviceName")
+    }
+}

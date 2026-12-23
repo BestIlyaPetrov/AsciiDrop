@@ -1,12 +1,7 @@
+import AppKit
 import Combine
 import CoreBluetooth
-import Foundation
 import Security
-
-struct Stick: Identifiable {
-    let id: UUID
-    let name: String
-}
 
 struct ClientAlert: Identifiable {
     let id = UUID()
@@ -14,281 +9,293 @@ struct ClientAlert: Identifiable {
 }
 
 final class KeyRelayClient: NSObject, ObservableObject {
-    @Published var sticks: [Stick] = []
+    enum State: String {
+        case offline = "Bluetooth unavailable"
+        case searching = "Searching…"
+        case connecting = "Connecting…"
+        case authenticating = "Authenticating…"
+        case connected = "Connected"
+        case failed = "Needs attention"
+    }
+
+    @Published private(set) var preferred = Stick.preferred()
+    @Published private(set) var pairing = false
+    @Published private(set) var state = State.offline
+    @Published private(set) var sticks: [Stick] = []
     @Published var selectedID: UUID?
-    @Published var status = "Scan for a nearby KeyRelay stick."
-    @Published var isBusy = false
+    @Published var status = "Waiting for Bluetooth…"
     @Published var alert: ClientAlert?
+    @Published private(set) var sending = false
 
-    private enum Action {
-        case claim(UInt32, Data)
-        case send(Data, Bool)
-        case repeatLast
-        case stop
-    }
-
-    private struct Frame {
-        let characteristic: CBCharacteristic
-        let data: Data
-    }
+    var joining: Bool { state == .connecting || state == .authenticating }
 
     private var central: CBCentralManager!
-    private var peripherals: [UUID: CBPeripheral] = [:]
-    private var activePeripheral: CBPeripheral?
-    private var action: Action?
-    private var ownerToken: Data?
+    private var nearby: [UUID: CBPeripheral] = [:]
+    private var active: CBPeripheral?
     private var control: CBCharacteristic?
     private var text: CBCharacteristic?
-    private var frames: [Frame] = []
-    private var stopRequested = false
-    private var scanRequested = false
-    private var scanGeneration = 0
-    private var timeout: DispatchWorkItem?
+    private var claimCode: UInt32?
+    private var pendingToken: Data?
+    private var frames: [(CBCharacteristic, Data)] = []
+    private var timer: DispatchWorkItem?
+    private var completion = ""
 
     override init() {
         super.init()
+        pairing = preferred == nil
         central = CBCentralManager(delegate: self, queue: .main)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(wake),
+            name: NSWorkspace.didWakeNotification, object: nil)
     }
 
-    func scan() {
-        guard !isBusy else { return }
-        scanRequested = true
-        if central.state == .poweredOn {
-            startScan()
-        } else if central.state != .unknown && central.state != .resetting {
-            scanRequested = false
-            showError("Bluetooth is unavailable. Turn it on and allow KeyRelay to use it in System Settings.")
-        } else {
-            status = "Waiting for Bluetooth…"
-        }
+    @objc private func wake(_ notification: Notification) {
+        guard active?.state != .connected, !joining, state != .failed else { return }
+        reconnect()
     }
 
-    func claim(code: String) {
+    func showPairing() {
+        pairing = true
+        reconnect()
+    }
+
+    func forget() {
+        guard let preferred else { return }
         do {
-            let parsed = try KeyRelayProtocol.pairingCode(code)
-            var bytes = [UInt8](repeating: 0, count: 32)
-            guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
-                throw ClientError.message("Could not create a secure owner token.")
-            }
-            start(.claim(parsed, Data(bytes)), message: "Claiming stick…")
-        } catch {
-            showError(error.localizedDescription)
-        }
+            try TokenStore.forget(preferred.id)
+            Stick.remember(nil)
+            self.preferred = nil
+            showPairing()
+        } catch { showError(error.localizedDescription) }
     }
 
-    func send(_ string: String, remember: Bool, fromClipboard: Bool = false) {
-        do {
-            let payload = try KeyRelayProtocol.ascii(string)
-            start(.send(payload, remember), message: fromClipboard ? "Sending clipboard text…" : "Sending text…")
-        } catch {
-            showError(error.localizedDescription)
-        }
+    func usePreferred() {
+        pairing = false
+        reconnect()
     }
 
-    func repeatLast() {
-        start(.repeatLast, message: "Asking stick to repeat its last text…")
-    }
-
-    func stop() {
-        if isBusy {
-            if case .claim = action { return }
-            stopRequested = true
-            status = "Stopping…"
-        } else {
-            start(.stop, message: "Stopping…")
-        }
-    }
-
-    private func start(_ newAction: Action, message: String) {
-        guard !isBusy else { return }
+    func reconnect() {
+        let wasActive = active != nil
+        reset()
         guard central.state == .poweredOn else {
-            showError("Bluetooth is unavailable. Turn it on and allow KeyRelay to use it in System Settings.")
+            state = .offline
+            status = "Turn on Bluetooth and allow KeyRelay access in System Settings."
             return
         }
-        guard let selectedID, let peripheral = peripherals[selectedID] else {
-            showError("Select a stick first.")
-            return
-        }
-        if case .claim = newAction {
-            ownerToken = nil
+        if !wasActive, !pairing, let preferred,
+           let saved = central.retrievePeripherals(withIdentifiers: [preferred.id]).first {
+            connect(saved)
         } else {
-            guard let token = TokenStore.load(for: selectedID) else {
-                showError("This Mac has not claimed that stick yet. Press Claim selected first.")
-                return
-            }
-            ownerToken = token
+            scan()
         }
+    }
 
+    private func scan() {
+        state = .searching
+        sticks = []
+        selectedID = nil
+        nearby = [:]
+        status = pairing ? "Select a stick to use its saved key or pair it." : "Waiting for your stick to come within range."
+        central.scanForPeripherals(withServices: [CBUUID(string: KeyRelayProtocol.service)])
+    }
+
+    func join(code: String? = nil) {
+        guard let selectedID, let peripheral = nearby[selectedID], !joining else { return }
+        do {
+            let parsed = try code.map { try KeyRelayProtocol.pairingCode($0) }
+            reset()
+            claimCode = parsed
+            connect(peripheral)
+        } catch { showError(error.localizedDescription) }
+    }
+
+    private func connect(_ peripheral: CBPeripheral) {
         central.stopScan()
-        scanRequested = false
-        scanGeneration += 1
-        action = newAction
-        activePeripheral = peripheral
-        control = nil
-        text = nil
-        frames = []
-        stopRequested = false
-        isBusy = true
-        status = message
+        active = peripheral
+        state = .connecting
+        status = "Connecting to \(peripheral.name ?? "KeyRelay")…"
         central.connect(peripheral)
         armTimeout()
     }
 
-    private func startScan() {
-        scanRequested = false
-        scanGeneration += 1
-        let generation = scanGeneration
-        sticks = []
-        peripherals = [:]
-        selectedID = nil
-        status = "Scanning for five seconds…"
-        central.scanForPeripherals(withServices: [CBUUID(string: KeyRelayProtocol.service)])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, self.scanGeneration == generation else { return }
-            self.central.stopScan()
-            self.status = self.sticks.isEmpty ? "No KeyRelay sticks found." : "Select a stick, then claim it or send text."
-        }
+    private func authenticate() {
+        guard let active, let control else { return }
+        state = .authenticating
+        do {
+            let frame: Data
+            if let claimCode {
+                var bytes = [UInt8](repeating: 0, count: 32)
+                guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
+                    throw ClientError.message("Could not create a secure owner token.")
+                }
+                pendingToken = Data(bytes)
+                frame = KeyRelayProtocol.claimFrame(code: claimCode, token: Data(bytes))
+                status = "Pairing…"
+            } else {
+                let token = try TokenStore.load(for: active.identifier)
+                frame = Data([KeyRelayProtocol.auth]) + token
+                status = "Checking saved key…"
+            }
+            active.writeValue(frame, for: control, type: .withResponse)
+            armTimeout()
+        } catch { fail(error.localizedDescription) }
     }
 
-    private func prepareFrames() {
-        guard let action, let control else { return }
-        if case let .claim(code, token) = action {
-            frames = [Frame(characteristic: control, data: KeyRelayProtocol.claimFrame(code: code, token: token))]
-        } else {
-            guard let ownerToken else {
-                fail("This Mac has not claimed that stick yet.")
+    private func authenticated(_ peripheral: CBPeripheral) {
+        timer?.cancel()
+        let stick = Stick(id: peripheral.identifier, name: peripheral.name ?? "KeyRelay")
+        if let pendingToken {
+            do { try TokenStore.save(pendingToken, for: stick.id) }
+            catch {
+                fail("The stick accepted pairing but its key could not be saved. \(error.localizedDescription) Pair again after fixing Keychain access.")
                 return
             }
-            frames = [Frame(characteristic: control, data: Data([KeyRelayProtocol.auth]) + ownerToken)]
-            if stopRequested {
-                frames.append(Frame(characteristic: control, data: Data([KeyRelayProtocol.cancel])))
-            } else {
-                switch action {
-                case let .send(payload, remember):
-                    guard let text else { fail("The stick's text channel is unavailable."); return }
-                    frames.append(Frame(characteristic: control, data: Data([KeyRelayProtocol.setPersistence, remember ? 1 : 0])))
-                    frames.append(Frame(characteristic: control, data: KeyRelayProtocol.beginFrame(payload)))
-                    frames += KeyRelayProtocol.textFrames(payload).map { Frame(characteristic: text, data: $0) }
-                    frames.append(Frame(characteristic: control, data: Data([KeyRelayProtocol.type])))
-                case .repeatLast:
-                    frames.append(Frame(characteristic: control, data: Data([KeyRelayProtocol.repeatLast])))
-                case .stop:
-                    frames.append(Frame(characteristic: control, data: Data([KeyRelayProtocol.cancel])))
-                case .claim:
-                    break
-                }
-            }
         }
+        pendingToken = nil
+        claimCode = nil
+        Stick.remember(stick)
+        preferred = stick
+        pairing = false
+        nearby = [:]
+        sticks = []
+        selectedID = nil
+        state = .connected
+        status = "Ready to type."
+    }
+
+    func send(_ string: String, remember: Bool) {
+        guard state == .connected, !sending, let control, let text else { return }
+        do {
+            let payload = try KeyRelayProtocol.ascii(string)
+            frames = [(control, Data([KeyRelayProtocol.setPersistence, remember ? 1 : 0])),
+                      (control, KeyRelayProtocol.beginFrame(payload))]
+            frames += KeyRelayProtocol.textFrames(payload).map { (text, $0) }
+            frames.append((control, Data([KeyRelayProtocol.type])))
+            completion = "Typing started on stick."
+            status = "Sending text…"
+            writeNext()
+        } catch { showError(error.localizedDescription) }
+    }
+
+    func repeatLast() {
+        guard state == .connected, !sending, let control else { return }
+        frames = [(control, Data([KeyRelayProtocol.repeatLast]))]
+        completion = "Repeat requested."
         writeNext()
     }
 
+    func stop() {
+        guard state == .connected, let control else { return }
+        frames = [(control, Data([KeyRelayProtocol.cancel]))]
+        completion = "Stop requested."
+        if !sending { writeNext() }
+    }
+
     private func writeNext() {
-        guard let peripheral = activePeripheral, !frames.isEmpty else { return }
-        let frame = frames.removeFirst()
-        peripheral.writeValue(frame.data, for: frame.characteristic, type: .withResponse)
+        guard let active else { return }
+        sending = true
+        let (channel, data) = frames.removeFirst()
+        active.writeValue(data, for: channel, type: .withResponse)
         armTimeout()
     }
 
-    private func finish() {
-        guard let action else { return }
-        if case let .claim(_, token) = action, let deviceID = activePeripheral?.identifier {
-            do {
-                try TokenStore.save(token, for: deviceID)
-                status = "This Mac now owns the selected stick."
-            } catch {
-                showError(error.localizedDescription)
-            }
-        } else if stopRequested {
-            status = "Stopped."
-        } else {
-            switch action {
-            case .send: status = "Typing started on stick."
-            case .repeatLast: status = "Repeat requested."
-            case .stop: status = "Stop requested."
-            case .claim: break
-            }
+    private func reset() {
+        timer?.cancel()
+        if central.state == .poweredOn {
+            central.stopScan()
+            if let active { central.cancelPeripheralConnection(active) }
         }
-        close()
+        active?.delegate = nil
+        active = nil
+        control = nil
+        text = nil
+        pendingToken = nil
+        claimCode = nil
+        // Never replay a partially sent command after reconnecting.
+        frames = []
+        sending = false
+    }
+
+    private func retry(_ reason: String? = nil) {
+        let interrupted = sending
+        reset()
+        guard central.state == .poweredOn else { state = .offline; return }
+        state = .searching
+        status = "Connection lost. Retrying…"
+        if interrupted {
+            showError((reason ?? "Connection lost.") + " Check the target before sending again.")
+        }
+        schedule(after: 2) { $0.scan() }
     }
 
     private func fail(_ message: String) {
+        reset()
+        state = .failed
+        status = message
         showError(message)
-        close()
-    }
-
-    private func close() {
-        timeout?.cancel()
-        timeout = nil
-        action = nil
-        ownerToken = nil
-        frames = []
-        control = nil
-        text = nil
-        stopRequested = false
-        isBusy = false
-        if let peripheral = activePeripheral {
-            central.cancelPeripheralConnection(peripheral)
-        }
-        activePeripheral = nil
-    }
-
-    private func armTimeout() {
-        timeout?.cancel()
-        let task = DispatchWorkItem { [weak self] in
-            guard self?.isBusy == true else { return }
-            self?.fail("The stick did not respond. Check that it is nearby and try again.")
-        }
-        timeout = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: task)
     }
 
     private func showError(_ message: String) {
-        status = "Action failed."
         alert = ClientAlert(message: message)
+    }
+
+    private func schedule(after seconds: Double, _ work: @escaping (KeyRelayClient) -> Void) {
+        timer?.cancel()
+        let task = DispatchWorkItem { [weak self] in
+            if let self { work(self) }
+        }
+        timer = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
+    }
+
+    private func armTimeout() {
+        schedule(after: 20) { client in
+            if client.state == .authenticating {
+                client.fail("Authentication timed out. Retry the connection.")
+            } else {
+                client.retry()
+            }
+        }
     }
 }
 
 extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        if central.state == .poweredOn, scanRequested {
-            startScan()
-        } else if central.state != .poweredOn, isBusy {
-            fail("Bluetooth became unavailable.")
-        } else if central.state != .poweredOn, scanRequested,
-                  central.state != .unknown, central.state != .resetting {
-            scanRequested = false
-            showError("Bluetooth is unavailable. Turn it on and allow KeyRelay to use it in System Settings.")
-        }
+        reconnect()
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard peripherals[peripheral.identifier] == nil else { return }
-        peripherals[peripheral.identifier] = peripheral
+        guard state == .searching, active == nil else { return }
+        if !pairing {
+            if peripheral.identifier == preferred?.id { connect(peripheral) }
+            return
+        }
+        guard nearby[peripheral.identifier] == nil else { return }
+        nearby[peripheral.identifier] = peripheral
         let name = peripheral.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? "Unnamed device"
         sticks.append(Stick(id: peripheral.identifier, name: name))
         sticks.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard peripheral == active else { return }
+        retry()
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard peripheral == active else { return }
+        retry()
+    }
+
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard peripheral == activePeripheral else { return }
+        guard peripheral == active else { return }
         peripheral.delegate = self
         peripheral.discoverServices([CBUUID(string: KeyRelayProtocol.service)])
         armTimeout()
     }
 
-    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
-        guard peripheral == activePeripheral else { return }
-        fail(error?.localizedDescription ?? "Could not connect to the stick.")
-    }
-
-    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        guard peripheral == activePeripheral, isBusy else { return }
-        fail(error?.localizedDescription ?? "The stick disconnected before the action finished.")
-    }
-
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        guard peripheral == activePeripheral else { return }
+        guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard let service = peripheral.services?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.service) }) else {
             fail("The selected device does not provide the KeyRelay service.")
@@ -303,7 +310,7 @@ extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        guard peripheral == activePeripheral else { return }
+        guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         control = service.characteristics?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.control) })
         text = service.characteristics?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.text) })
@@ -317,29 +324,44 @@ extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
-        guard peripheral == activePeripheral else { return }
+        guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard characteristic.isNotifying else { fail("Could not subscribe to stick status."); return }
-        prepareFrames()
+        if state == .connecting { authenticate() }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard peripheral == activePeripheral, isBusy else { return }
-        if let error { fail(error.localizedDescription); return }
-        if stopRequested, let control, !frames.isEmpty {
-            frames = [Frame(characteristic: control, data: Data([KeyRelayProtocol.cancel]))]
+        guard peripheral == active else { return }
+        if let error {
+            if state == .authenticating {
+                let hint = claimCode == nil ? "Could not authenticate with the saved key." : "Check the code and pairing window."
+                fail("\(hint) \(error.localizedDescription)")
+            } else {
+                retry(error.localizedDescription)
+            }
+            return
         }
-        if frames.isEmpty { finish() } else { writeNext() }
+        if state == .authenticating {
+            authenticated(peripheral)
+        } else if sending {
+            if frames.isEmpty {
+                timer?.cancel()
+                sending = false
+                status = completion
+            } else {
+                writeNext()
+            }
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        guard peripheral == activePeripheral else { return }
+        guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard let data = characteristic.value else { return }
         let message = KeyRelayProtocol.statusMessage(data)
-        if data.first == 5, isBusy {
-            fail(message)
-        } else if isBusy {
+        if data.first == 5, state == .authenticating {
+            fail(message + (claimCode == nil ? ". Retry or pair again." : ". Check the code and pairing window."))
+        } else {
             status = message
         }
     }
