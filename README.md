@@ -1,8 +1,16 @@
-# <img src="swift-client/Resources/AsciiDrop.png" width="48" alt=""> AsciiDrop — a secure BLE keyboard for Mac-to-PC password entry
 
-**Type a password from your Mac’s password manager into a new PC, even during setup.** Plug the AsciiDrop stick into the PC, click the password field, copy the password on your Mac, then click **Secure Paste**. The stick types it once, character by character. Your password manager stays on your Mac.
+# AsciiDrop
+# <img src="swift-client/Resources/AsciiDrop.png" width="200" alt=""> 
 
-AsciiDrop turns a Waveshare ESP32-S3-GEEK into a wireless keyboard replacement for typing text. Your Mac sends the text over encrypted Bluetooth Low Energy (BLE). The PC sees a standard USB keyboard, so it needs no Bluetooth pairing, companion app, or network connection. You can also send usernames, setup commands, and snippets anywhere a USB keyboard works.
+I got tired of manually typing long passwords every time I set up a new computer. All my passwords are stored in a password manager on my Mac, but there's no way to copy and paste them into a new PC during setup. I wanted something as simple as AirDrop for sending login credentials between the two devices. So I built AsciiDrop to send text over Bluetooth to a USB device plugged into the target computer.
+
+## How it works
+
+The stick is a Waveshare ESP32-S3-GEEK board running AsciiDrop firmware. That’s the small program on the board that turns text into keystrokes. Plug the stick into the PC and pair it with your Mac. The Mac app sends text to the stick over an encrypted Bluetooth connection. The stick types that text over USB, one character at a time.
+
+To the PC, the stick looks like a regular USB keyboard. That’s why it can type on a setup screen without a PC app or an internet connection. You can use it for usernames and setup commands, too.
+
+To send a password, click the password field on the PC and copy the password on your Mac. Then click **Secure Paste** in AsciiDrop. The stick types it once and skips saving it for later.
 
 ```text
 Mac → encrypted BLE → AsciiDrop stick → USB keyboard input → focused field on the PC
@@ -156,3 +164,7 @@ Python keeps the connection open after pairing or sending. Click **Scan** or qui
 Run `.venv/bin/python -m unittest discover -s tests` for the Python protocol tests. The Swift build runs its own checks. Keep [Python](sender/protocol.py), [Swift](swift-client/Sources/AsciiDropMac/Protocol.swift), and [firmware](firmware/main/protocol.h) in sync when changing the protocol.
 
 The default firmware exposes a USB keyboard and a CDC diagnostics port. Back up custom firmware settings before running `set-target` again, since it regenerates the configuration.
+
+## License
+
+AsciiDrop is licensed under the [GNU General Public License v3.0](LICENSE).
