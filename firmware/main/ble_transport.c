@@ -223,7 +223,7 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
         s_has_owner = true;
         s_authenticated = true;
         s_pairing_open = false;
-        display_show_status("MAC PAIRED", "READY TO TYPE");
+        display_show_connection(true, s_has_owner);
         ble_transport_notify_status(ASCIIDROP_STATUS_PAIRED, 0);
         return 0;
 
@@ -398,6 +398,7 @@ static int gap_event(struct ble_gap_event *event, void *argument)
             s_authenticated = false;
             s_passkey_issued = false;
             ESP_LOGI(TAG, "BLE connected");
+            display_show_connection(true, s_has_owner);
             ble_gap_security_initiate(s_connection_handle);
         } else {
             start_advertising();
@@ -409,8 +410,9 @@ static int gap_event(struct ble_gap_event *event, void *argument)
         reset_transfer();
         s_connection_handle = BLE_HS_CONN_HANDLE_NONE;
         s_authenticated = false;
+        display_show_connection(false, s_has_owner);
         if (s_passkey_issued) {
-            display_show_status("DISCONNECTED", "RETRY PAIRING");
+            display_show_status("RETRY PAIRING", "HOLD BOOT 3 SEC");
         }
         s_passkey_issued = false;
         ESP_LOGI(TAG, "BLE disconnected: %d", event->disconnect.reason);
@@ -470,6 +472,8 @@ static int gap_event(struct ble_gap_event *event, void *argument)
 
 static void on_stack_reset(int reason)
 {
+    s_connection_handle = BLE_HS_CONN_HANDLE_NONE;
+    display_show_connection(false, s_has_owner);
     s_link_verified = false;
     s_passkey_issued = false;
     s_authenticated = false;
@@ -501,14 +505,10 @@ void ble_transport_open_pairing(void)
     ESP_LOGI(TAG, "physical pairing window opened");
 }
 
-bool ble_transport_has_owner(void)
-{
-    return s_has_owner;
-}
-
 void ble_transport_start(void)
 {
     load_owner_token();
+    display_show_connection(false, s_has_owner);
     ESP_ERROR_CHECK(nimble_port_init());
 
     ble_svc_gap_init();

@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakGATTProtocolError, BleakGATTProtocolErrorCode
 
 from keychain import get_token, save_token
 from protocol import (
@@ -17,6 +18,7 @@ from protocol import (
     CMD_TYPE,
     CONTROL_UUID,
     SERVICE_UUID,
+    STATUS_ERROR,
     STATUS_UUID,
     TEXT_UUID,
     build_auth,
@@ -30,6 +32,25 @@ from protocol import (
 )
 
 APP_NAME = "AsciiDrop Sender"
+
+
+async def read_pairing_status(client: BleakClient) -> bytearray:
+    # Keep the connection alive if the protected read races the passkey dialog.
+    for delay in (0, 0.5, 1, 2, 3):
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            return await client.read_gatt_char(STATUS_UUID)
+        except BleakGATTProtocolError as error:
+            if error.code != BleakGATTProtocolErrorCode.INSUFFICIENT_AUTHENTICATION:
+                raise
+            if not client.is_connected:
+                break
+    raise ValueError(
+        "Bluetooth authentication failed while reading the stick’s status (0x05). "
+        "Quit the other sender, unplug and reconnect the stick, then hold BOOT "
+        "for three seconds and release. When PAIRING OPEN appears, click Pair."
+    )
 
 
 class BluetoothLoop:
@@ -56,6 +77,10 @@ class SenderApp(ttk.Frame):
         self.status = tk.StringVar(value="Scan for a nearby AsciiDrop stick.")
         self.persist = tk.BooleanVar(value=False)
         self.bluetooth = BluetoothLoop()
+        self.client: BleakClient | None = None
+        self.device_error = None
+        self.busy = False
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
         self._build()
 
     def _build(self) -> None:
@@ -107,43 +132,101 @@ class SenderApp(ttk.Frame):
         return self.devices[selection[0]]
 
     def _run(self, operation, on_success=None) -> None:
+        if self.busy:
+            self.status.set("Bluetooth is busy. Try again when the current action finishes.")
+            return
+        self.busy = True
+
         def completed(future) -> None:
+            self.busy = False
             try:
                 result = future.result()
             except Exception as error:  # Bluetooth errors are presented to the person, not swallowed.
                 message = str(error)
-                self.root.after(0, lambda: messagebox.showerror(APP_NAME, message))
-                self.root.after(0, lambda: self.status.set("Action failed."))
+                if "mic failure" in message.lower():
+                    message = (
+                        "Bluetooth could not verify the encrypted connection (MIC failure). "
+                        "Quit the other sender, reconnect the stick to USB and scan again. "
+                        "If this repeats, forget AsciiDrop in macOS Bluetooth settings and pair again."
+                    )
+                self.status.set("Action failed.")
+                messagebox.showerror(APP_NAME, message)
                 return
             if on_success:
-                self.root.after(0, lambda: on_success(result))
+                on_success(result)
 
-        self.bluetooth.submit(operation).add_done_callback(completed)
+        self.bluetooth.submit(operation).add_done_callback(lambda future: self.root.after(0, completed, future))
+
+    async def _disconnect(self) -> None:
+        client, self.client = self.client, None
+        if client and client.is_connected:
+            await client.disconnect()
+
+    def close(self) -> None:
+        self.bluetooth.submit(self._disconnect).add_done_callback(lambda _: self.root.after(0, self.root.destroy))
 
     def _status_notification(self, _sender: int, payload: bytearray) -> None:
-        self.root.after(0, lambda: self.status.set(format_status(payload)))
+        message = format_status(payload)
+        if payload and payload[0] == STATUS_ERROR:
+            self.device_error = message
+        self.root.after(0, self.status.set, message)
 
-    async def _prepare_link(self, client: BleakClient, *, claiming: bool) -> None:
-        # CoreBluetooth handles passkey entry when accessing the protected status.
-        status = await asyncio.wait_for(client.read_gatt_char(STATUS_UUID), timeout=65)
-        check_link(status, claiming=claiming)
-        await client.start_notify(STATUS_UUID, self._status_notification)
-
-    async def _with_authenticated_client(self, device, action) -> None:
-        token = get_token(device.address)
+    async def _connect(self, device, *, claiming=False) -> BleakClient:
+        if not claiming and self.client and self.client.is_connected and self.client.address == device.address:
+            return self.client
+        await self._disconnect()
+        token = secrets.token_bytes(32) if claiming else get_token(device.address)
         if not token:
             raise ValueError("This Mac has not claimed that stick yet. Press Pair first.")
 
-        async with BleakClient(device) as client:
-            await self._prepare_link(client, claiming=False)
-            await client.write_gatt_char(CONTROL_UUID, build_auth(token), response=True)
-            await action(client)
-            await asyncio.sleep(0.25)
+        client = BleakClient(device)
+        try:
+            await client.connect()
+            read = read_pairing_status(client) if claiming else client.read_gatt_char(STATUS_UUID)
+            check_link(await asyncio.wait_for(read, timeout=65), claiming=claiming)
+            if claiming:
+                try:
+                    await client.write_gatt_char(CONTROL_UUID, build_claim(token), response=True)
+                except BleakGATTProtocolError as error:
+                    raise ValueError(f"The stick rejected the owner claim (0x{error.code:02X}).") from error
+                save_token(device.address, token)
+            else:
+                await client.write_gatt_char(CONTROL_UUID, build_auth(token), response=True)
+            await client.start_notify(STATUS_UUID, self._status_notification)
+        except Exception:
+            await client.disconnect()
+            raise
+        self.client = client
+        return client
+
+    async def _with_authenticated_client(self, device, action) -> None:
+        client = await self._connect(device)
+        self.device_error = None
+        stage = "sending a command"
+
+        async def write(step, uuid, data):
+            nonlocal stage
+            stage = step
+            await client.write_gatt_char(uuid, data, response=True)
+
+        try:
+            await action(write)
+        except BleakGATTProtocolError as error:
+            # The firmware resets the transfer on a rejected command (0x0E).
+            # Keep the authenticated session, but never replay the command.
+            if error.code != BleakGATTProtocolErrorCode.UNLIKELY_ERROR:
+                await self._disconnect()
+            reason = self.device_error or error.code.name.replace("_", " ").lower()
+            raise ValueError(f"Failed while {stage} (GATT 0x{error.code:02X}). {reason}") from error
+        except Exception:
+            await self._disconnect()
+            raise
 
     def scan(self) -> None:
         self.status.set("Scanning for five seconds…")
 
         async def operation():
+            await self._disconnect()
             devices = await BleakScanner.discover(timeout=5.0, service_uuids=[SERVICE_UUID])
             return sorted(devices, key=lambda item: (item.name or "").lower())
 
@@ -162,20 +245,15 @@ class SenderApp(ttk.Frame):
         except ValueError as error:
             messagebox.showwarning(APP_NAME, str(error))
             return
-        token = secrets.token_bytes(32)
         self.status.set("Enter the six-digit passkey in the macOS Bluetooth dialog.")
 
         async def operation() -> None:
-            async with BleakClient(device) as client:
-                await self._prepare_link(client, claiming=True)
-                await client.write_gatt_char(CONTROL_UUID, build_claim(token), response=True)
-                await asyncio.sleep(0.25)
+            await self._connect(device, claiming=True)
 
-        def save(_result) -> None:
-            save_token(device.address, token)
-            self.status.set("This Mac now owns the selected stick.")
+        def paired(_result) -> None:
+            self.status.set("Paired and connected. Ready to type.")
 
-        self._run(operation, save)
+        self._run(operation, paired)
 
     def type_text(self) -> None:
         try:
@@ -191,14 +269,13 @@ class SenderApp(ttk.Frame):
     def _send_payload(self, device, payload: bytes, persist: bool, *, secure: bool = False) -> None:
 
         async def operation() -> None:
-            async def send(client: BleakClient) -> None:
+            async def send(write) -> None:
                 if not secure:
-                    await client.write_gatt_char(CONTROL_UUID, build_persistence(persist), response=True)
-                await client.write_gatt_char(CONTROL_UUID, build_begin(payload, secure=secure), response=True)
+                    await write("setting text storage", CONTROL_UUID, build_persistence(persist))
+                await write("starting the transfer", CONTROL_UUID, build_begin(payload, secure=secure))
                 for chunk in iter_text_chunks(payload):
-                    await client.write_gatt_char(TEXT_UUID, chunk, response=True)
-                await client.write_gatt_char(CONTROL_UUID, bytes([CMD_TYPE]), response=True)
-                await asyncio.sleep(0.5)
+                    await write("sending text", TEXT_UUID, chunk)
+                await write("starting the USB keyboard", CONTROL_UUID, bytes([CMD_TYPE]))
 
             await self._with_authenticated_client(device, send)
 
@@ -234,9 +311,9 @@ class SenderApp(ttk.Frame):
         self.status.set(message)
 
         async def operation() -> None:
-            async def send(client: BleakClient) -> None:
-                await client.write_gatt_char(CONTROL_UUID, bytes([command]), response=True)
-                await asyncio.sleep(0.25)
+            async def send(write) -> None:
+                step = "stopping typing" if command == CMD_CANCEL else "repeating text"
+                await write(step, CONTROL_UUID, bytes([command]))
 
             await self._with_authenticated_client(device, send)
 

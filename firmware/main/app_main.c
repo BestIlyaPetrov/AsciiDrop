@@ -24,6 +24,5 @@ void app_main(void)
     button_init();
     ble_transport_start();
 
-    display_show_status("KEYBOARD READY", ble_transport_has_owner() ? "OWNER PAIRED" : "HOLD TO PAIR");
     ESP_LOGI(TAG, "AsciiDrop is ready");
 }

@@ -66,6 +66,7 @@ static const char *TAG = "display";
 static esp_lcd_panel_handle_t s_panel;
 static SemaphoreHandle_t s_color_transfer_done;
 static SemaphoreHandle_t s_display_lock;
+static const char *s_connection_title;
 static uint16_t s_line_buffer[LCD_WIDTH * 8];
 static uint16_t s_glyph_buffer[5 * TEXT_SCALE * 7 * TEXT_SCALE];
 
@@ -132,11 +133,12 @@ static void draw_character(int x, int y, char character)
 
 static void draw_line(int y, const char *text)
 {
-    int x = 10;
+    // Fit "KEYBOARD DISCONNECTED" (21 glyphs) on the 240-pixel display.
+    int x = 5;
     for (; *text && x + 5 * TEXT_SCALE < LCD_WIDTH; ++text) {
         char upper = *text >= 'a' && *text <= 'z' ? *text - ('a' - 'A') : *text;
         draw_character(x, y, upper);
-        x += 6 * TEXT_SCALE;
+        x += 5 * TEXT_SCALE + 1;
     }
 }
 
@@ -194,12 +196,28 @@ void display_init(void)
     ESP_LOGI(TAG, "LCD ready");
 }
 
+static void draw_status(const char *line_one, const char *line_two)
+{
+    fill_screen(0x0000);
+    if (s_connection_title) {
+        draw_line(15, s_connection_title);
+    }
+    draw_line(60, line_one);
+    draw_line(100, line_two);
+}
+
+void display_show_connection(bool connected, bool has_owner)
+{
+    xSemaphoreTake(s_display_lock, portMAX_DELAY);
+    s_connection_title = connected ? "KEYBOARD CONNECTED" : "KEYBOARD DISCONNECTED";
+    draw_status(has_owner ? "OWNER PAIRED" : "HOLD TO PAIR", "");
+    xSemaphoreGive(s_display_lock);
+}
+
 void display_show_status(const char *line_one, const char *line_two)
 {
     xSemaphoreTake(s_display_lock, portMAX_DELAY);
-    fill_screen(0x0000);
-    draw_line(35, line_one);
-    draw_line(80, line_two);
+    draw_status(line_one, line_two);
     xSemaphoreGive(s_display_lock);
 }
 

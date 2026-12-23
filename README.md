@@ -122,6 +122,8 @@ To change Python versions, move the old `.venv` aside first. The installer uses 
 
 **Next time**, plug the stick into the destination computer. Swift reconnects automatically. In Python, scan and select it again. Both apps share the owner key in macOS Keychain. If you paired in Python, quit it, select the stick in Swift, and click **Use saved key** once.
 
+Python keeps the connection open after pairing or sending. Click **Scan** or quit Python to release the stick before switching apps.
+
 ## Which button should I use?
 
 | Action | What happens on the PC |
