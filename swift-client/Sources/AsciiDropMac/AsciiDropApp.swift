@@ -102,6 +102,14 @@ private struct ContentView: View {
         .disabled(client.joining || client.state == .offline)
     }
 
+    private func paste(secure: Bool) {
+        guard let clipboard = NSPasteboard.general.string(forType: .string) else {
+            client.alert = ClientAlert(message: "The clipboard does not contain plain text.")
+            return
+        }
+        client.send(clipboard, remember: remember, secure: secure)
+    }
+
     private var editor: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Text to type (ASCII)")
@@ -112,13 +120,9 @@ private struct ContentView: View {
             HStack {
                 Group {
                     Button("Type") { client.send(text, remember: remember) }
-                    Button("Paste") {
-                        guard let clipboard = NSPasteboard.general.string(forType: .string) else {
-                            client.alert = ClientAlert(message: "The clipboard does not contain plain text.")
-                            return
-                        }
-                        client.send(clipboard, remember: remember)
-                    }
+                    Button("Paste") { paste(secure: false) }
+                    Button("Secure Paste") { paste(secure: true) }
+                        .help("Type once without saving on the stick. Repeat keeps the previous ordinary text.")
                     Button("Repeat last") { client.repeatLast() }
                 }
                 .disabled(client.sending)

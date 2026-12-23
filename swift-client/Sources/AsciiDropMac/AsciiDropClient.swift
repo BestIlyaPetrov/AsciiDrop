@@ -162,12 +162,15 @@ final class AsciiDropClient: NSObject, ObservableObject {
         status = "Ready to type."
     }
 
-    func send(_ string: String, remember: Bool) {
+    func send(_ string: String, remember: Bool, secure: Bool = false) {
         guard state == .connected, !sending, let control, let text else { return }
         do {
             let payload = try AsciiDropProtocol.ascii(string)
-            frames = [(control, Data([AsciiDropProtocol.setPersistence, remember ? 1 : 0])),
-                      (control, AsciiDropProtocol.beginFrame(payload))]
+            frames = []
+            if !secure {
+                frames.append((control, Data([AsciiDropProtocol.setPersistence, remember ? 1 : 0])))
+            }
+            frames.append((control, AsciiDropProtocol.beginFrame(payload, secure: secure)))
             frames += AsciiDropProtocol.textFrames(payload).map { (text, $0) }
             frames.append((control, Data([AsciiDropProtocol.type])))
             completion = "Typing started on stick."

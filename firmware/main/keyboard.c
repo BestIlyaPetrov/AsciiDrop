@@ -1,5 +1,6 @@
 #include "keyboard.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -14,6 +15,7 @@
 #include "tinyusb_default_config.h"
 
 #include "ble_transport.h"
+#include "clear_text.h"
 #include "display.h"
 #include "protocol.h"
 
@@ -57,8 +59,9 @@ static uint8_t s_last_text[ASCIIDROP_MAX_TEXT_BYTES];
 static size_t s_last_length;
 static uint8_t s_pending_text[ASCIIDROP_MAX_TEXT_BYTES];
 static size_t s_pending_length;
-static bool s_typing;
-static bool s_cancel_requested;
+static bool s_pending_secure;
+static atomic_bool s_typing;
+static atomic_bool s_cancel_requested;
 static bool s_persist_last_text;
 static SemaphoreHandle_t s_lock;
 static TaskHandle_t s_typing_task;
@@ -193,7 +196,7 @@ static bool wait_until_hid_ready(void)
 static void type_buffer(const uint8_t *text, size_t length)
 {
     char progress[40];
-    s_typing = true;
+    bool invalid = false;
     display_show_status("TYPING", "PRESS TO STOP");
     ble_transport_notify_status(ASCIIDROP_STATUS_TYPING, 0);
     log_to_cdc("typing started");
@@ -205,7 +208,7 @@ static void type_buffer(const uint8_t *text, size_t length)
             continue;
         }
         if (!key_for_ascii(text[index], &modifier, &keycode)) {
-            ble_transport_notify_status(ASCIIDROP_STATUS_ERROR, ASCIIDROP_ERROR_BAD_TEXT);
+            invalid = true;
             break;
         }
         if (!wait_until_hid_ready()) {
@@ -227,12 +230,21 @@ static void type_buffer(const uint8_t *text, size_t length)
         }
     }
 
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool secure = s_pending_secure;
+    bool cancelled = s_cancel_requested;
+    clear_text(s_pending_text, s_pending_length);
+    s_pending_length = 0;
     s_typing = false;
-    if (s_cancel_requested) {
+    xSemaphoreGive(s_lock);
+    if (invalid) {
+        display_show_status("INVALID TEXT", "");
+        ble_transport_notify_status(ASCIIDROP_STATUS_ERROR, ASCIIDROP_ERROR_BAD_TEXT);
+    } else if (cancelled) {
         display_show_status("TYPING STOPPED", "");
         log_to_cdc("typing cancelled");
     } else {
-        display_show_status("DONE", "PRESS TO REPEAT");
+        display_show_status("DONE", secure ? "NOT SAVED" : "PRESS TO REPEAT");
         ble_transport_notify_status(ASCIIDROP_STATUS_DONE, (uint16_t)length);
         log_to_cdc("typing done");
     }
@@ -242,11 +254,7 @@ static void typing_task(void *unused)
 {
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        size_t length = s_pending_length;
-        s_cancel_requested = false;
-        xSemaphoreGive(s_lock);
-        type_buffer(s_pending_text, length);
+        type_buffer(s_pending_text, s_pending_length);
     }
 }
 
@@ -266,7 +274,7 @@ void keyboard_init(void)
     ESP_LOGI(TAG, "USB HID keyboard plus CDC diagnostics ready");
 }
 
-bool keyboard_start_typing(const uint8_t *text, size_t length)
+bool keyboard_start_typing(const uint8_t *text, size_t length, bool secure)
 {
     if (length == 0 || length > sizeof(s_pending_text) || !tud_mounted()) {
         return false;
@@ -278,11 +286,15 @@ bool keyboard_start_typing(const uint8_t *text, size_t length)
     }
     memcpy(s_pending_text, text, length);
     s_pending_length = length;
+    s_pending_secure = secure;
+    s_cancel_requested = false;
     s_typing = true;
-    memcpy(s_last_text, text, length);
-    s_last_length = length;
-    if (s_persist_last_text) {
-        save_last_text();
+    if (!secure) {
+        memcpy(s_last_text, s_pending_text, length);
+        s_last_length = length;
+        if (s_persist_last_text) {
+            save_last_text();
+        }
     }
     xSemaphoreGive(s_lock);
     xTaskNotifyGive(s_typing_task);
@@ -299,7 +311,7 @@ bool keyboard_repeat_last(void)
     if (s_last_length == 0) {
         return false;
     }
-    return keyboard_start_typing(s_last_text, s_last_length);
+    return keyboard_start_typing(s_last_text, s_last_length, false);
 }
 
 bool keyboard_is_typing(void)

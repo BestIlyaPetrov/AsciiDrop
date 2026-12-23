@@ -28,6 +28,8 @@ After authentication the app remembers the stick's Bluetooth identifier and name
 
 Use **Settings → Reconnect** to retry after a Keychain access problem. **Pair or switch stick** opens discovery. **Back** returns to your existing stick. **Forget stick** deletes the selected stick's shared Keychain entry after confirmation. Quit the native app before switching to the Python sender so the stick can advertise again.
 
+**Secure Paste** types the clipboard once and bypasses Repeat and persistent storage. It leaves the previous ordinary Repeat entry and Mac clipboard unchanged. Update the firmware first.
+
 **Type** sends the visible text box. **Paste** reads plain text from the clipboard at click time and sends it without showing it in the app. The stick types into the field focused on the target computer. **Repeat last** and **Stop** send the matching stick commands. The check box controls whether the stick keeps the last text after unplugging; the stick can still repeat the last text while it remains powered, even when the box is off.
 
 The firmware currently supports ASCII text and a US keyboard layout, with a 4096-byte limit. The clipboard content remains in the Mac's clipboard until you clear or replace it. This app has not yet been tested with a physical stick; the build and protocol tests verify the local software only.

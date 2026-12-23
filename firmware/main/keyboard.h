@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 void keyboard_init(void);
-bool keyboard_start_typing(const uint8_t *text, size_t length);
+bool keyboard_start_typing(const uint8_t *text, size_t length, bool secure);
 void keyboard_cancel(void);
 bool keyboard_repeat_last(void);
 bool keyboard_is_typing(void);

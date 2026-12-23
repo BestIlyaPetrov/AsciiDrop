@@ -24,6 +24,9 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(frame[0], CMD_BEGIN)
         self.assertEqual(len(frame), 7)
 
+    def test_secure_begin_requires_a_distinct_command(self) -> None:
+        self.assertEqual(build_begin(b"123456789", secure=True), bytes.fromhex("08 09 00 26 39 f4 cb"))
+
     def test_chunks_preserve_offsets_and_data(self) -> None:
         payload = b"abcdefghij"
         chunks = list(iter_text_chunks(payload, chunk_size=4))

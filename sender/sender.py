@@ -91,13 +91,14 @@ class SenderApp(ttk.Frame):
         actions.grid(row=5, column=0, sticky="ew")
         ttk.Button(actions, text="Type", command=self.type_text).grid(row=0, column=0)
         ttk.Button(actions, text="Paste", command=self.type_clipboard).grid(row=0, column=1, padx=(8, 0))
-        ttk.Button(actions, text="Repeat last", command=self.repeat_last).grid(row=0, column=2, padx=(8, 0))
-        ttk.Button(actions, text="Stop", command=self.stop_typing).grid(row=0, column=3, padx=(8, 0))
+        ttk.Button(actions, text="Secure Paste", command=lambda: self.type_clipboard(secure=True)).grid(row=0, column=2, padx=(8, 0))
+        ttk.Button(actions, text="Repeat last", command=self.repeat_last).grid(row=0, column=3, padx=(8, 0))
+        ttk.Button(actions, text="Stop", command=self.stop_typing).grid(row=0, column=4, padx=(8, 0))
         ttk.Checkbutton(
             actions,
             text="Remember last text after unplugging",
             variable=self.persist,
-        ).grid(row=1, column=0, columnspan=4, sticky="w", pady=(8, 0))
+        ).grid(row=1, column=0, columnspan=5, sticky="w", pady=(8, 0))
 
         ttk.Separator(self).grid(row=6, column=0, sticky="ew", pady=12)
         ttk.Label(self, textvariable=self.status, wraplength=500).grid(row=7, column=0, sticky="w")
@@ -190,12 +191,13 @@ class SenderApp(ttk.Frame):
         self.status.set("Sending text…")
         self._send_payload(device, payload, persist)
 
-    def _send_payload(self, device, payload: bytes, persist: bool) -> None:
+    def _send_payload(self, device, payload: bytes, persist: bool, *, secure: bool = False) -> None:
 
         async def operation() -> None:
             async def send(client: BleakClient) -> None:
-                await client.write_gatt_char(CONTROL_UUID, build_persistence(persist), response=True)
-                await client.write_gatt_char(CONTROL_UUID, build_begin(payload), response=True)
+                if not secure:
+                    await client.write_gatt_char(CONTROL_UUID, build_persistence(persist), response=True)
+                await client.write_gatt_char(CONTROL_UUID, build_begin(payload, secure=secure), response=True)
                 for chunk in iter_text_chunks(payload):
                     await client.write_gatt_char(TEXT_UUID, chunk, response=True)
                 await client.write_gatt_char(CONTROL_UUID, bytes([CMD_TYPE]), response=True)
@@ -205,7 +207,7 @@ class SenderApp(ttk.Frame):
 
         self._run(operation)
 
-    def type_clipboard(self) -> None:
+    def type_clipboard(self, *, secure: bool = False) -> None:
         try:
             device = self._selected_device()
             payload = validate_ascii_text(self.root.clipboard_get())
@@ -218,7 +220,7 @@ class SenderApp(ttk.Frame):
             return
 
         self.status.set("Sending clipboard text…")
-        self._send_payload(device, payload, persist)
+        self._send_payload(device, payload, persist, secure=secure)
 
     def repeat_last(self) -> None:
         self._send_simple_command(CMD_REPEAT, "Asking stick to repeat its last text…")

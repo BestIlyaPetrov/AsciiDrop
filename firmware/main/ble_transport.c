@@ -18,6 +18,7 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
+#include "clear_text.h"
 #include "display.h"
 #include "keyboard.h"
 #include "protocol.h"
@@ -51,6 +52,17 @@ static uint16_t s_expected_length;
 static uint16_t s_received_length;
 static uint32_t s_expected_crc;
 static bool s_receiving;
+static bool s_secure;
+
+static void reset_transfer(void)
+{
+    clear_text(s_received_text, s_received_length);
+    s_received_length = 0;
+    s_expected_length = 0;
+    s_expected_crc = 0;
+    s_receiving = false;
+    s_secure = false;
+}
 
 static int gatt_access(uint16_t connection_handle, uint16_t attribute_handle,
                        struct ble_gatt_access_ctxt *context, void *argument);
@@ -193,7 +205,9 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
         ble_transport_notify_status(ASCIIDROP_STATUS_READY, 0);
         return 0;
 
+    case ASCIIDROP_CMD_BEGIN_SECURE:
     case ASCIIDROP_CMD_BEGIN:
+        reset_transfer();
         if (!is_authenticated(connection_handle) || length != 7) {
             notify_error(ASCIIDROP_ERROR_BAD_FRAME);
             return BLE_ATT_ERR_UNLIKELY;
@@ -204,7 +218,7 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
             notify_error(ASCIIDROP_ERROR_BUSY);
             return BLE_ATT_ERR_UNLIKELY;
         }
-        s_received_length = 0;
+        s_secure = buffer[0] == ASCIIDROP_CMD_BEGIN_SECURE;
         s_receiving = true;
         ble_transport_notify_status(ASCIIDROP_STATUS_RECEIVING, 0);
         return 0;
@@ -214,12 +228,13 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
             notify_error(ASCIIDROP_ERROR_BAD_TEXT);
             return BLE_ATT_ERR_UNLIKELY;
         }
-        s_receiving = false;
         if (esp_rom_crc32_le(0, s_received_text, s_received_length) != s_expected_crc) {
             notify_error(ASCIIDROP_ERROR_BAD_CHECKSUM);
             return BLE_ATT_ERR_UNLIKELY;
         }
-        if (!keyboard_start_typing(s_received_text, s_received_length)) {
+        bool started = keyboard_start_typing(s_received_text, s_received_length, s_secure);
+        reset_transfer();
+        if (!started) {
             notify_error(ASCIIDROP_ERROR_BUSY);
             return BLE_ATT_ERR_UNLIKELY;
         }
@@ -229,6 +244,7 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
         if (!is_authenticated(connection_handle) || length != 1) {
             return BLE_ATT_ERR_UNLIKELY;
         }
+        reset_transfer();
         keyboard_cancel();
         return 0;
 
@@ -283,21 +299,24 @@ static int gatt_access(uint16_t connection_handle, uint16_t attribute_handle,
     }
 
     uint16_t length = OS_MBUF_PKTLEN(context->om);
-    if (length > 512) {
+    uint8_t buffer[512];
+    if (length > sizeof(buffer)) {
+        reset_transfer();
         return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
     }
-    uint8_t buffer[512];
-    int result = os_mbuf_copydata(context->om, 0, length, buffer);
+    int result = BLE_ATT_ERR_UNLIKELY;
+    if (os_mbuf_copydata(context->om, 0, length, buffer) == 0) {
+        if (attribute_handle == s_control_handle) {
+            result = handle_control(connection_handle, buffer, length);
+        } else if (attribute_handle == s_text_handle) {
+            result = handle_text(connection_handle, buffer, length);
+        }
+    }
+    clear_text(buffer, length);
     if (result != 0) {
-        return BLE_ATT_ERR_UNLIKELY;
+        reset_transfer();
     }
-    if (attribute_handle == s_control_handle) {
-        return handle_control(connection_handle, buffer, length);
-    }
-    if (attribute_handle == s_text_handle) {
-        return handle_text(connection_handle, buffer, length);
-    }
-    return BLE_ATT_ERR_UNLIKELY;
+    return result;
 }
 
 static void start_advertising(void)
@@ -350,6 +369,7 @@ static int gap_event(struct ble_gap_event *event, void *argument)
         return 0;
 
     case BLE_GAP_EVENT_DISCONNECT:
+        reset_transfer();
         s_connection_handle = BLE_HS_CONN_HANDLE_NONE;
         s_authenticated = false;
         ESP_LOGI(TAG, "BLE disconnected: %d", event->disconnect.reason);

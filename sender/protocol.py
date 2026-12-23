@@ -18,6 +18,7 @@ OWNER_TOKEN_BYTES = 32
 CMD_CLAIM = 0x01
 CMD_AUTH = 0x02
 CMD_BEGIN = 0x03
+CMD_BEGIN_SECURE = 0x08
 CMD_TYPE = 0x04
 CMD_CANCEL = 0x05
 CMD_REPEAT = 0x06
@@ -86,8 +87,8 @@ def build_auth(owner_token: bytes) -> bytes:
     return bytes([CMD_AUTH]) + owner_token
 
 
-def build_begin(payload: bytes) -> bytes:
-    return bytes([CMD_BEGIN]) + struct.pack("<HI", len(payload), binascii.crc32(payload) & 0xFFFFFFFF)
+def build_begin(payload: bytes, *, secure: bool = False) -> bytes:
+    return bytes([CMD_BEGIN_SECURE if secure else CMD_BEGIN]) + struct.pack("<HI", len(payload), binascii.crc32(payload) & 0xFFFFFFFF)
 
 
 def iter_text_chunks(payload: bytes, chunk_size: int = TEXT_CHUNK_BYTES) -> Iterator[bytes]:

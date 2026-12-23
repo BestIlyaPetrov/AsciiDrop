@@ -9,6 +9,7 @@ enum AsciiDropProtocol {
     static let claim: UInt8 = 0x01
     static let auth: UInt8 = 0x02
     static let begin: UInt8 = 0x03
+    static let beginSecure: UInt8 = 0x08
     static let type: UInt8 = 0x04
     static let cancel: UInt8 = 0x05
     static let repeatLast: UInt8 = 0x06
@@ -38,8 +39,8 @@ enum AsciiDropProtocol {
         Data([claim] + littleEndian(code) + token)
     }
 
-    static func beginFrame(_ text: Data) -> Data {
-        Data([begin] + littleEndian(UInt16(text.count)) + littleEndian(crc32(text)))
+    static func beginFrame(_ text: Data, secure: Bool = false) -> Data {
+        Data([secure ? beginSecure : begin] + littleEndian(UInt16(text.count)) + littleEndian(crc32(text)))
     }
 
     static func textFrames(_ text: Data) -> [Data] {
