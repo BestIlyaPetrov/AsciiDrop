@@ -1,6 +1,6 @@
 import Foundation
 
-enum KeyRelayProtocol {
+enum AsciiDropProtocol {
     static let service = "7b6f2d70-278a-4e37-90e0-ae1bc3649a01"
     static let control = "7b6f2d71-278a-4e37-90e0-ae1bc3649a01"
     static let text = "7b6f2d72-278a-4e37-90e0-ae1bc3649a01"

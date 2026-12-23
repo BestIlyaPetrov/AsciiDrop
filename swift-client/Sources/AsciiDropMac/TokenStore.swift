@@ -5,7 +5,7 @@ enum TokenStore {
     // Keep the Python client's service, UUID account and hex encoding.
     private static func identity(_ id: UUID) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "KeyRelay owner token",
+         kSecAttrService as String: "AsciiDrop owner token",
          kSecAttrAccount as String: id.uuidString]
     }
 
@@ -30,7 +30,7 @@ enum TokenStore {
     }
 
     static func decode(_ stored: Data) throws -> Data {
-        let invalid = ClientError.message("The saved KeyRelay key is damaged. Pair this stick again.")
+        let invalid = ClientError.message("The saved AsciiDrop key is damaged. Pair this stick again.")
         guard stored.count == 64, let hex = String(data: stored, encoding: .ascii),
               hex.allSatisfy(\.isHexDigit) else { throw invalid }
         var bytes = Data()

@@ -1,18 +1,18 @@
-# KeyRelay
+# <img src="swift-client/Resources/AsciiDrop.png" width="48" alt=""> AsciiDrop
 
-KeyRelay lets your Mac send text to another computer through a small ESP32-S3 USB stick. The stick appears to the receiving computer as an ordinary USB keyboard, so nothing needs to be installed on that computer.
+AsciiDrop lets your Mac send text to another computer through a small ESP32-S3 USB stick. The stick appears to the receiving computer as an ordinary USB keyboard, so nothing needs to be installed on that computer.
 
 ```text
-Mac sender app  -- encrypted Bluetooth --  KeyRelay stick  -- USB keyboard -- target computer
+Mac sender app  -- encrypted Bluetooth --  AsciiDrop stick  -- USB keyboard -- target computer
 ```
 
-It is useful when setting up a new machine: copy a password from your password manager on the Mac, click **Paste**, and KeyRelay types it into the focused field on the new computer. It also works well for pasting commands from ChatGPT (or any other app) directly into a terminal on that computer.
+It is useful when setting up a new machine: copy a password from your password manager on the Mac, click **Paste**, and AsciiDrop types it into the focused field on the new computer. It also works well for pasting commands from ChatGPT (or any other app) directly into a terminal on that computer.
 
-> Treat the target computer's focused field as the destination. KeyRelay types immediately; it does not know whether the cursor is in a password field, terminal, chat, or document.
+> Treat the target computer's focused field as the destination. AsciiDrop types immediately; it does not know whether the cursor is in a password field, terminal, chat, or document.
 
 ## What it does
 
-- Sends text from a Mac to a nearby KeyRelay stick over Bluetooth Low Energy.
+- Sends text from a Mac to a nearby AsciiDrop stick over Bluetooth Low Energy.
 - Types that text as USB HID keyboard input on the computer the stick is plugged into.
 - Works with computers that accept a standard USB keyboard; no target-side app, driver, account, or network connection is needed.
 - Lets the stick repeat the most recently received text, and stop typing from either the Mac app or the stick's BOOT button.
@@ -27,7 +27,7 @@ It is useful when setting up a new machine: copy a password from your password m
 
 ## Everyday use
 
-1. Plug the KeyRelay stick into the computer you want to type on.
+1. Plug the AsciiDrop stick into the computer you want to type on.
 2. Open the native Mac app and wait for **Connected**. In the Python sender, click **Scan** and select the stick.
 3. If the native app has no preferred stick yet, select your previously paired stick and click **Use saved key** once.
 4. Put the cursor in the destination field or terminal on the target computer.
@@ -43,7 +43,7 @@ The target computer receives keypresses, not a clipboard update. If you are send
 
 1. Plug the stick in normally.
 2. Hold **BOOT** for three seconds. Its display shows a four-digit code for one minute.
-3. In the native Mac app, select `KeyRelay`, enter the displayed code, and click **Pair**. In the Python sender, use **Scan** and **Claim selected**.
+3. In the native Mac app, select `AsciiDrop`, enter the displayed code, and click **Pair**. In the Python sender, use **Scan** and **Claim selected**.
 4. The sender saves an owner token in the Mac Keychain. Future sends authenticate with that token.
 
 The BOOT button also provides simple local control:
@@ -73,7 +73,7 @@ The native SwiftUI client needs no third-party packages:
 ```bash
 cd swift-client
 sh build.sh
-open build/KeyRelay.app
+open build/AsciiDrop.app
 ```
 
 See [swift-client/README.md](swift-client/README.md) for details.
@@ -106,7 +106,7 @@ The development build exposes both a keyboard and a TinyUSB CDC diagnostics seri
 
 ## Security and limitations
 
-KeyRelay is designed to make a physical, local workflow more convenient—not to make typing magically risk-free.
+AsciiDrop is designed to make a physical, local workflow more convenient—not to make typing magically risk-free.
 
 - Bluetooth commands require an encrypted connection and the owner token.
 - Claiming or replacing an owner requires a physical pairing window and the code shown on the stick.

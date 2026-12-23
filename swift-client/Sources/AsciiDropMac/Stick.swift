@@ -7,7 +7,7 @@ struct Stick: Identifiable, Equatable {
     static func preferred(in defaults: UserDefaults = .standard) -> Stick? {
         guard let value = defaults.string(forKey: "preferredDeviceID"),
               let id = UUID(uuidString: value) else { return nil }
-        return Stick(id: id, name: defaults.string(forKey: "preferredDeviceName") ?? "KeyRelay")
+        return Stick(id: id, name: defaults.string(forKey: "preferredDeviceName") ?? "AsciiDrop")
     }
 
     static func remember(_ stick: Stick?, in defaults: UserDefaults = .standard) {

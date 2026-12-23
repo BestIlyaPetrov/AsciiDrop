@@ -8,7 +8,7 @@ struct ClientAlert: Identifiable {
     let message: String
 }
 
-final class KeyRelayClient: NSObject, ObservableObject {
+final class AsciiDropClient: NSObject, ObservableObject {
     enum State: String {
         case offline = "Bluetooth unavailable"
         case searching = "Searching…"
@@ -78,7 +78,7 @@ final class KeyRelayClient: NSObject, ObservableObject {
         reset()
         guard central.state == .poweredOn else {
             state = .offline
-            status = "Turn on Bluetooth and allow KeyRelay access in System Settings."
+            status = "Turn on Bluetooth and allow AsciiDrop access in System Settings."
             return
         }
         if !wasActive, !pairing, let preferred,
@@ -95,13 +95,13 @@ final class KeyRelayClient: NSObject, ObservableObject {
         selectedID = nil
         nearby = [:]
         status = pairing ? "Select a stick to use its saved key or pair it." : "Waiting for your stick to come within range."
-        central.scanForPeripherals(withServices: [CBUUID(string: KeyRelayProtocol.service)])
+        central.scanForPeripherals(withServices: [CBUUID(string: AsciiDropProtocol.service)])
     }
 
     func join(code: String? = nil) {
         guard let selectedID, let peripheral = nearby[selectedID], !joining else { return }
         do {
-            let parsed = try code.map { try KeyRelayProtocol.pairingCode($0) }
+            let parsed = try code.map { try AsciiDropProtocol.pairingCode($0) }
             reset()
             claimCode = parsed
             connect(peripheral)
@@ -112,7 +112,7 @@ final class KeyRelayClient: NSObject, ObservableObject {
         central.stopScan()
         active = peripheral
         state = .connecting
-        status = "Connecting to \(peripheral.name ?? "KeyRelay")…"
+        status = "Connecting to \(peripheral.name ?? "AsciiDrop")…"
         central.connect(peripheral)
         armTimeout()
     }
@@ -128,11 +128,11 @@ final class KeyRelayClient: NSObject, ObservableObject {
                     throw ClientError.message("Could not create a secure owner token.")
                 }
                 pendingToken = Data(bytes)
-                frame = KeyRelayProtocol.claimFrame(code: claimCode, token: Data(bytes))
+                frame = AsciiDropProtocol.claimFrame(code: claimCode, token: Data(bytes))
                 status = "Pairing…"
             } else {
                 let token = try TokenStore.load(for: active.identifier)
-                frame = Data([KeyRelayProtocol.auth]) + token
+                frame = Data([AsciiDropProtocol.auth]) + token
                 status = "Checking saved key…"
             }
             active.writeValue(frame, for: control, type: .withResponse)
@@ -142,7 +142,7 @@ final class KeyRelayClient: NSObject, ObservableObject {
 
     private func authenticated(_ peripheral: CBPeripheral) {
         timer?.cancel()
-        let stick = Stick(id: peripheral.identifier, name: peripheral.name ?? "KeyRelay")
+        let stick = Stick(id: peripheral.identifier, name: peripheral.name ?? "AsciiDrop")
         if let pendingToken {
             do { try TokenStore.save(pendingToken, for: stick.id) }
             catch {
@@ -165,11 +165,11 @@ final class KeyRelayClient: NSObject, ObservableObject {
     func send(_ string: String, remember: Bool) {
         guard state == .connected, !sending, let control, let text else { return }
         do {
-            let payload = try KeyRelayProtocol.ascii(string)
-            frames = [(control, Data([KeyRelayProtocol.setPersistence, remember ? 1 : 0])),
-                      (control, KeyRelayProtocol.beginFrame(payload))]
-            frames += KeyRelayProtocol.textFrames(payload).map { (text, $0) }
-            frames.append((control, Data([KeyRelayProtocol.type])))
+            let payload = try AsciiDropProtocol.ascii(string)
+            frames = [(control, Data([AsciiDropProtocol.setPersistence, remember ? 1 : 0])),
+                      (control, AsciiDropProtocol.beginFrame(payload))]
+            frames += AsciiDropProtocol.textFrames(payload).map { (text, $0) }
+            frames.append((control, Data([AsciiDropProtocol.type])))
             completion = "Typing started on stick."
             status = "Sending text…"
             writeNext()
@@ -178,14 +178,14 @@ final class KeyRelayClient: NSObject, ObservableObject {
 
     func repeatLast() {
         guard state == .connected, !sending, let control else { return }
-        frames = [(control, Data([KeyRelayProtocol.repeatLast]))]
+        frames = [(control, Data([AsciiDropProtocol.repeatLast]))]
         completion = "Repeat requested."
         writeNext()
     }
 
     func stop() {
         guard state == .connected, let control else { return }
-        frames = [(control, Data([KeyRelayProtocol.cancel]))]
+        frames = [(control, Data([AsciiDropProtocol.cancel]))]
         completion = "Stop requested."
         if !sending { writeNext() }
     }
@@ -238,7 +238,7 @@ final class KeyRelayClient: NSObject, ObservableObject {
         alert = ClientAlert(message: message)
     }
 
-    private func schedule(after seconds: Double, _ work: @escaping (KeyRelayClient) -> Void) {
+    private func schedule(after seconds: Double, _ work: @escaping (AsciiDropClient) -> Void) {
         timer?.cancel()
         let task = DispatchWorkItem { [weak self] in
             if let self { work(self) }
@@ -258,7 +258,7 @@ final class KeyRelayClient: NSObject, ObservableObject {
     }
 }
 
-extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
+extension AsciiDropClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         reconnect()
     }
@@ -290,21 +290,21 @@ extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral == active else { return }
         peripheral.delegate = self
-        peripheral.discoverServices([CBUUID(string: KeyRelayProtocol.service)])
+        peripheral.discoverServices([CBUUID(string: AsciiDropProtocol.service)])
         armTimeout()
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
-        guard let service = peripheral.services?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.service) }) else {
-            fail("The selected device does not provide the KeyRelay service.")
+        guard let service = peripheral.services?.first(where: { $0.uuid == CBUUID(string: AsciiDropProtocol.service) }) else {
+            fail("The selected device does not provide the AsciiDrop service.")
             return
         }
         peripheral.discoverCharacteristics([
-            CBUUID(string: KeyRelayProtocol.control),
-            CBUUID(string: KeyRelayProtocol.text),
-            CBUUID(string: KeyRelayProtocol.status)
+            CBUUID(string: AsciiDropProtocol.control),
+            CBUUID(string: AsciiDropProtocol.text),
+            CBUUID(string: AsciiDropProtocol.status)
         ], for: service)
         armTimeout()
     }
@@ -312,9 +312,9 @@ extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
-        control = service.characteristics?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.control) })
-        text = service.characteristics?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.text) })
-        guard let status = service.characteristics?.first(where: { $0.uuid == CBUUID(string: KeyRelayProtocol.status) }),
+        control = service.characteristics?.first(where: { $0.uuid == CBUUID(string: AsciiDropProtocol.control) })
+        text = service.characteristics?.first(where: { $0.uuid == CBUUID(string: AsciiDropProtocol.text) })
+        guard let status = service.characteristics?.first(where: { $0.uuid == CBUUID(string: AsciiDropProtocol.status) }),
               control != nil, text != nil else {
             fail("The stick is missing a required Bluetooth channel.")
             return
@@ -358,7 +358,7 @@ extension KeyRelayClient: CBCentralManagerDelegate, CBPeripheralDelegate {
         guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard let data = characteristic.value else { return }
-        let message = KeyRelayProtocol.statusMessage(data)
+        let message = AsciiDropProtocol.statusMessage(data)
         if data.first == 5, state == .authenticating {
             fail(message + (claimCode == nil ? ". Retry or pair again." : ". Check the code and pairing window."))
         } else {

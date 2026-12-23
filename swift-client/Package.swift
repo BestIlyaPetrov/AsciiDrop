@@ -2,8 +2,8 @@
 import PackageDescription
 
 let package = Package(
-    name: "KeyRelayMac",
+    name: "AsciiDropMac",
     platforms: [.macOS(.v13)],
-    products: [.executable(name: "KeyRelayMac", targets: ["KeyRelayMac"])],
-    targets: [.executableTarget(name: "KeyRelayMac")]
+    products: [.executable(name: "AsciiDropMac", targets: ["AsciiDropMac"])],
+    targets: [.executableTarget(name: "AsciiDropMac")]
 )

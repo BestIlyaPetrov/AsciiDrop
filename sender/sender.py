@@ -1,4 +1,4 @@
-"""A user-driven Tkinter sender for the KeyRelay BLE keyboard stick."""
+"""A user-driven Tkinter sender for the AsciiDrop BLE keyboard stick."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from protocol import (
     validate_ascii_text,
 )
 
-APP_NAME = "KeyRelay Sender"
+APP_NAME = "AsciiDrop Sender"
 
 
 class BluetoothLoop:
@@ -37,7 +37,7 @@ class BluetoothLoop:
 
     def __init__(self) -> None:
         self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self._run, name="KeyRelay Bluetooth", daemon=True)
+        self.thread = threading.Thread(target=self._run, name="AsciiDrop Bluetooth", daemon=True)
         self.thread.start()
 
     def _run(self) -> None:
@@ -53,7 +53,7 @@ class SenderApp(ttk.Frame):
         super().__init__(root, padding=16)
         self.root = root
         self.devices = []
-        self.status = tk.StringVar(value="Scan for a nearby KeyRelay stick.")
+        self.status = tk.StringVar(value="Scan for a nearby AsciiDrop stick.")
         self.persist = tk.BooleanVar(value=False)
         self.pairing_code = tk.StringVar()
         self.bluetooth = BluetoothLoop()
@@ -148,7 +148,7 @@ class SenderApp(ttk.Frame):
             self.device_list.delete(0, tk.END)
             for device in devices:
                 self.device_list.insert(tk.END, f"{device.name or 'Unnamed device'} — {device.address}")
-            self.status.set("Select a stick, then claim it or send text." if devices else "No KeyRelay sticks found.")
+            self.status.set("Select a stick, then claim it or send text." if devices else "No AsciiDrop sticks found.")
 
         self._run(operation, show_devices)
 

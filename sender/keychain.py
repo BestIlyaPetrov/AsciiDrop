@@ -8,8 +8,8 @@ import platform
 import subprocess
 from pathlib import Path
 
-SERVICE_NAME = "KeyRelay owner token"
-FALLBACK_PATH = Path.home() / ".config" / "keyrelay" / "owner_tokens.json"
+SERVICE_NAME = "AsciiDrop owner token"
+FALLBACK_PATH = Path.home() / ".config" / "asciidrop" / "owner_tokens.json"
 
 
 def _fallback_tokens() -> dict[str, str]:

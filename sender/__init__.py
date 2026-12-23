@@ -1,1 +1,1 @@
-"""Mac sender package for the KeyRelay stick."""
+"""Mac sender package for the AsciiDrop stick."""

@@ -3,15 +3,17 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>KeyRelayMac</string>
-    <key>CFBundleIdentifier</key><string>local.keyrelay.mac</string>
+    <key>CFBundleExecutable</key><string>AsciiDropMac</string>
+    <key>CFBundleIdentifier</key><string>local.asciidrop.mac</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>KeyRelay</string>
+    <key>CFBundleName</key><string>AsciiDrop</string>
+    <key>CFBundleDisplayName</key><string>AsciiDrop</string>
+    <key>CFBundleIconFile</key><string>AsciiDrop.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
-    <key>NSBluetoothAlwaysUsageDescription</key><string>KeyRelay uses Bluetooth to pair with and send text to your keyboard stick.</string>
-    <key>NSBluetoothPeripheralUsageDescription</key><string>KeyRelay uses Bluetooth to pair with and send text to your keyboard stick.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>AsciiDrop uses Bluetooth to pair with and send text to your keyboard stick.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key><string>AsciiDrop uses Bluetooth to pair with and send text to your keyboard stick.</string>
 </dict>
 </plist>

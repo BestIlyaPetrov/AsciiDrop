@@ -7,7 +7,7 @@
 #include "display.h"
 #include "keyboard.h"
 
-static const char *TAG = "keyrelay";
+static const char *TAG = "asciidrop";
 
 void app_main(void)
 {
@@ -19,11 +19,11 @@ void app_main(void)
     ESP_ERROR_CHECK(result);
 
     display_init();
-    display_show_status("KEYRELAY", "STARTING");
+    display_show_status("ASCIIDROP", "STARTING");
     keyboard_init();
     button_init();
     ble_transport_start();
 
     display_show_status("KEYBOARD READY", ble_transport_has_owner() ? "OWNER PAIRED" : "HOLD TO PAIR");
-    ESP_LOGI(TAG, "KeyRelay is ready");
+    ESP_LOGI(TAG, "AsciiDrop is ready");
 }

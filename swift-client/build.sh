@@ -10,11 +10,13 @@ else
     swift build -c release
 fi
 mkdir -p build
-swiftc -sdk "$sdk" Sources/KeyRelayMac/Protocol.swift Sources/KeyRelayMac/Stick.swift \
-    Sources/KeyRelayMac/TokenStore.swift Tests/ProtocolCheck.swift -o build/ProtocolCheck
+swiftc -sdk "$sdk" Sources/AsciiDropMac/Protocol.swift Sources/AsciiDropMac/Stick.swift \
+    Sources/AsciiDropMac/TokenStore.swift Tests/ProtocolCheck.swift -o build/ProtocolCheck
 build/ProtocolCheck
-mkdir -p build/KeyRelay.app/Contents/MacOS
-cp .build/release/KeyRelayMac build/KeyRelay.app/Contents/MacOS/KeyRelayMac
-cp Info.plist build/KeyRelay.app/Contents/Info.plist
-codesign --force --sign - --timestamp=none build/KeyRelay.app
-printf 'Built %s\n' "$(pwd)/build/KeyRelay.app"
+contents=build/AsciiDrop.app/Contents
+mkdir -p "$contents/MacOS" "$contents/Resources"
+cp .build/release/AsciiDropMac "$contents/MacOS/AsciiDropMac"
+cp Info.plist "$contents/Info.plist"
+cp Resources/AsciiDrop.icns "$contents/Resources/"
+codesign --force --sign - --timestamp=none build/AsciiDrop.app
+printf 'Built %s\n' "$(pwd)/build/AsciiDrop.app"

@@ -2,11 +2,11 @@ import AppKit
 import SwiftUI
 
 @main
-struct KeyRelayApp: App {
-    @StateObject private var client = KeyRelayClient()
+struct AsciiDropApp: App {
+    @StateObject private var client = AsciiDropClient()
 
     var body: some Scene {
-        Window("KeyRelay", id: "main") {
+        Window("AsciiDrop", id: "main") {
             ContentView(client: client)
         }
         .windowResizability(.contentMinSize)
@@ -14,7 +14,7 @@ struct KeyRelayApp: App {
 }
 
 private struct ContentView: View {
-    @ObservedObject var client: KeyRelayClient
+    @ObservedObject var client: AsciiDropClient
     @State private var pairingCode = ""
     @State private var confirmForget = false
     @State private var text = ""
@@ -23,10 +23,14 @@ private struct ContentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: 36, height: 36)
+                    .accessibilityHidden(true)
                 Circle()
                     .fill(client.state == .connected ? Color.green : Color.orange)
                     .frame(width: 9, height: 9)
-                Text(client.pairing ? "Nearby sticks" : client.preferred?.name ?? "KeyRelay")
+                Text(client.pairing ? "Nearby sticks" : client.preferred?.name ?? "AsciiDrop")
                     .font(.headline)
                 Text(client.state.rawValue).foregroundStyle(.secondary)
                 Spacer()
@@ -70,7 +74,7 @@ private struct ContentView: View {
             Text("This deletes the key shared with the Python sender on this Mac. You’ll need the stick’s four-digit code to pair again.")
         }
         .alert(item: $client.alert) { alert in
-            Alert(title: Text("KeyRelay"), message: Text(alert.message), dismissButton: .default(Text("OK")))
+            Alert(title: Text("AsciiDrop"), message: Text(alert.message), dismissButton: .default(Text("OK")))
         }
     }
 

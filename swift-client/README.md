@@ -1,6 +1,6 @@
 # Native macOS client
 
-This is a separate SwiftUI client for the existing KeyRelay stick. It uses macOS CoreBluetooth and Keychain, and needs no third-party packages. The Python client remains in `sender/`.
+This is a separate SwiftUI client for the existing AsciiDrop stick. It uses macOS CoreBluetooth and Keychain, and needs no third-party packages. The Python client remains in `sender/`.
 
 ## Build and run on this Mac
 
@@ -9,10 +9,10 @@ With Apple Command Line Tools installed, run these commands in Terminal from the
 ```sh
 cd swift-client
 sh build.sh
-open build/KeyRelay.app
+open build/AsciiDrop.app
 ```
 
-The built app is `swift-client/build/KeyRelay.app`. The build script uses the installed macOS 15.4 SDK on this Mac because its current default SDK and Swift compiler have a patch-version mismatch. On another Mac without that SDK, it uses the default SDK. To rebuild after a change, run `sh build.sh` again and reopen the app.
+The built app is `swift-client/build/AsciiDrop.app`. The build script uses the installed macOS 15.4 SDK on this Mac because its current default SDK and Swift compiler have a patch-version mismatch. On another Mac without that SDK, it uses the default SDK. To rebuild after a change, run `sh build.sh` again and reopen the app.
 
 No Apple Developer account, App Store review, or notarization is needed to run this locally. The script applies an ad hoc local code signature. macOS will ask for Bluetooth access the first time the app scans.
 
@@ -20,10 +20,11 @@ No Apple Developer account, App Store review, or notarization is needed to run t
 
 Plug the stick into the target computer and launch the app. It scans automatically.
 
-- **Already paired on this Mac?** Select your stick and click **Use saved key** once. This works with keys saved by the earlier Swift app or the Python sender in macOS Keychain.
+- **Already paired with AsciiDrop on this Mac?** Select your stick and click **Use saved key** once. Both AsciiDrop senders share the same Keychain entry.
+- **Upgrading from the previous brand?** Pair once with a new code. Flash the updated firmware first if you want the stick to display and advertise the new name.
 - **New stick?** Select it, hold BOOT for three seconds, enter the displayed four-digit code and click **Pair**. Pairing replaces the stick's previous owner key.
 
-After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Connected** before sending. If a transfer is interrupted, check the target before resending. KeyRelay never resends automatically.
+After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Connected** before sending. If a transfer is interrupted, check the target before resending. AsciiDrop never resends automatically.
 
 Use **Settings → Reconnect** to retry after a Keychain access problem. **Pair or switch stick** opens discovery. **Back** returns to your existing stick. **Forget stick** deletes the selected stick's shared Keychain entry after confirmation. Quit the native app before switching to the Python sender so the stick can advertise again.
 

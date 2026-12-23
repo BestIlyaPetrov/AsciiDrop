@@ -26,7 +26,7 @@ enum {
     ITF_NUM_TOTAL,
 };
 
-#define KEYRELAY_USB_DESCRIPTOR_LENGTH (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN + TUD_CDC_DESC_LEN)
+#define ASCIIDROP_USB_DESCRIPTOR_LENGTH (TUD_CONFIG_DESC_LEN + TUD_HID_DESC_LEN + TUD_CDC_DESC_LEN)
 #define HID_ENDPOINT 0x81
 #define CDC_NOTIFICATION_ENDPOINT 0x82
 #define CDC_OUT_ENDPOINT 0x03
@@ -40,22 +40,22 @@ static const uint8_t hid_report_descriptor[] = {
 
 static const char *usb_string_descriptor[] = {
     (char[]){0x09, 0x04},
-    "KeyRelay",
-    "KeyRelay Keyboard",
+    "AsciiDrop",
+    "AsciiDrop Keyboard",
     "0001",
     "Keyboard",
     "Diagnostics",
 };
 
 static const uint8_t usb_configuration_descriptor[] = {
-    TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, KEYRELAY_USB_DESCRIPTOR_LENGTH, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
+    TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, ASCIIDROP_USB_DESCRIPTOR_LENGTH, TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 100),
     TUD_HID_DESCRIPTOR(ITF_NUM_HID, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(hid_report_descriptor), HID_ENDPOINT, 16, HID_POLL_INTERVAL_MS),
     TUD_CDC_DESCRIPTOR(ITF_NUM_CDC, 5, CDC_NOTIFICATION_ENDPOINT, 8, CDC_OUT_ENDPOINT, CDC_IN_ENDPOINT, 64),
 };
 
-static uint8_t s_last_text[KEYRELAY_MAX_TEXT_BYTES];
+static uint8_t s_last_text[ASCIIDROP_MAX_TEXT_BYTES];
 static size_t s_last_length;
-static uint8_t s_pending_text[KEYRELAY_MAX_TEXT_BYTES];
+static uint8_t s_pending_text[ASCIIDROP_MAX_TEXT_BYTES];
 static size_t s_pending_length;
 static bool s_typing;
 static bool s_cancel_requested;
@@ -100,7 +100,7 @@ static void log_to_cdc(const char *line)
 static void save_last_text(void)
 {
     nvs_handle_t nvs;
-    if (nvs_open("keyrelay", NVS_READWRITE, &nvs) != ESP_OK) {
+    if (nvs_open("asciidrop", NVS_READWRITE, &nvs) != ESP_OK) {
         return;
     }
     nvs_set_blob(nvs, "last_text", s_last_text, s_last_length);
@@ -112,7 +112,7 @@ static void load_last_text(void)
 {
     nvs_handle_t nvs;
     size_t length = sizeof(s_last_text);
-    if (nvs_open("keyrelay", NVS_READONLY, &nvs) != ESP_OK) {
+    if (nvs_open("asciidrop", NVS_READONLY, &nvs) != ESP_OK) {
         return;
     }
     if (nvs_get_blob(nvs, "last_text", s_last_text, &length) == ESP_OK && length <= sizeof(s_last_text)) {
@@ -195,7 +195,7 @@ static void type_buffer(const uint8_t *text, size_t length)
     char progress[40];
     s_typing = true;
     display_show_status("TYPING", "PRESS TO STOP");
-    ble_transport_notify_status(KEYRELAY_STATUS_TYPING, 0);
+    ble_transport_notify_status(ASCIIDROP_STATUS_TYPING, 0);
     log_to_cdc("typing started");
 
     for (size_t index = 0; index < length && !s_cancel_requested; ++index) {
@@ -205,7 +205,7 @@ static void type_buffer(const uint8_t *text, size_t length)
             continue;
         }
         if (!key_for_ascii(text[index], &modifier, &keycode)) {
-            ble_transport_notify_status(KEYRELAY_STATUS_ERROR, KEYRELAY_ERROR_BAD_TEXT);
+            ble_transport_notify_status(ASCIIDROP_STATUS_ERROR, ASCIIDROP_ERROR_BAD_TEXT);
             break;
         }
         if (!wait_until_hid_ready()) {
@@ -223,7 +223,7 @@ static void type_buffer(const uint8_t *text, size_t length)
         if ((index + 1) % 32 == 0) {
             snprintf(progress, sizeof(progress), "%u / %u", (unsigned)(index + 1), (unsigned)length);
             display_show_status("TYPING", progress);
-            ble_transport_notify_status(KEYRELAY_STATUS_TYPING, (uint16_t)(index + 1));
+            ble_transport_notify_status(ASCIIDROP_STATUS_TYPING, (uint16_t)(index + 1));
         }
     }
 
@@ -233,7 +233,7 @@ static void type_buffer(const uint8_t *text, size_t length)
         log_to_cdc("typing cancelled");
     } else {
         display_show_status("DONE", "PRESS TO REPEAT");
-        ble_transport_notify_status(KEYRELAY_STATUS_DONE, (uint16_t)length);
+        ble_transport_notify_status(ASCIIDROP_STATUS_DONE, (uint16_t)length);
         log_to_cdc("typing done");
     }
 }
