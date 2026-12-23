@@ -6,10 +6,10 @@ import binascii
 import struct
 from collections.abc import Iterator
 
-SERVICE_UUID = "7b6f2d70-278a-4e37-90e0-ae1bc3649a01"
-CONTROL_UUID = "7b6f2d71-278a-4e37-90e0-ae1bc3649a01"
-TEXT_UUID = "7b6f2d72-278a-4e37-90e0-ae1bc3649a01"
-STATUS_UUID = "7b6f2d73-278a-4e37-90e0-ae1bc3649a01"
+SERVICE_UUID = "7b6f2d70-278a-4e37-90e0-ae1bc3649a02"
+CONTROL_UUID = "7b6f2d71-278a-4e37-90e0-ae1bc3649a02"
+TEXT_UUID = "7b6f2d72-278a-4e37-90e0-ae1bc3649a02"
+STATUS_UUID = "7b6f2d73-278a-4e37-90e0-ae1bc3649a02"
 
 MAX_TEXT_BYTES = 4096
 TEXT_CHUNK_BYTES = 160
@@ -55,11 +55,11 @@ ERROR_NAMES = {
 
 
 def validate_ascii_text(text: str) -> bytes:
-    """Return printable text as bytes; HID V1 deliberately supports ASCII only."""
+    """Return printable text as bytes; HID deliberately supports ASCII only."""
     try:
         payload = text.encode("ascii")
     except UnicodeEncodeError as error:
-        raise ValueError("V1 supports ASCII text only; remove emoji or accented characters.") from error
+        raise ValueError("AsciiDrop supports ASCII text only; remove emoji or accented characters.") from error
 
     if not payload:
         raise ValueError("Enter some text first.")
@@ -68,17 +68,17 @@ def validate_ascii_text(text: str) -> bytes:
     return payload
 
 
-def parse_pairing_code(value: str) -> int:
-    value = value.strip()
-    if len(value) != 4 or not value.isdigit():
-        raise ValueError("Enter the four-digit code shown on the stick.")
-    return int(value)
+def check_link(status: bytes, *, claiming: bool) -> None:
+    if status not in (bytes([STATUS_READY, 2, 0]), bytes([STATUS_READY, 2, 1])):
+        raise ValueError("Update the stick firmware for LE Secure Connections.")
+    if claiming and status[2] != 1:
+        raise ValueError("Forget AsciiDrop in macOS Bluetooth settings, hold BOOT and pair again.")
 
 
-def build_claim(pairing_code: int, owner_token: bytes) -> bytes:
+def build_claim(owner_token: bytes) -> bytes:
     if len(owner_token) != OWNER_TOKEN_BYTES:
         raise ValueError("Invalid owner token length.")
-    return bytes([CMD_CLAIM]) + struct.pack("<I", pairing_code) + owner_token
+    return bytes([CMD_CLAIM]) + owner_token
 
 
 def build_auth(owner_token: bytes) -> bytes:

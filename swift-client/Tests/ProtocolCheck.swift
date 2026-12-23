@@ -13,8 +13,12 @@ struct ProtocolCheck {
         precondition(AsciiDropProtocol.textFrames(text).map(Array.init) == [[
             0x10, 0x00, 0x00, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39
         ]])
-        precondition(AsciiDropProtocol.claimFrame(code: 1234, token: Data(repeating: 0, count: 32)).prefix(5) ==
-                     Data([0x01, 0xD2, 0x04, 0x00, 0x00]))
+        let owner = Data(repeating: 0xab, count: 32)
+        precondition(AsciiDropProtocol.claimFrame(token: owner) == Data([1]) + owner)
+        try AsciiDropProtocol.checkLink(Data([1, 2, 1]), claiming: true)
+        try AsciiDropProtocol.checkLink(Data([1, 2, 0]), claiming: false)
+        precondition((try? AsciiDropProtocol.checkLink(Data([1, 0, 0]), claiming: false)) == nil)
+        precondition((try? AsciiDropProtocol.checkLink(Data([1, 2, 0]), claiming: true)) == nil)
         precondition((try? AsciiDropProtocol.ascii("")) == nil)
         precondition((try? AsciiDropProtocol.ascii("é")) == nil)
         precondition((try? AsciiDropProtocol.ascii(String(repeating: "a", count: 4097))) == nil)
@@ -27,7 +31,7 @@ struct ProtocolCheck {
         precondition(Stick.preferred(in: UserDefaults(suiteName: suite)!) == stick)
         Stick.remember(nil, in: defaults)
         precondition(Stick.preferred(in: defaults) == nil)
-        defaults.set("invalid", forKey: "preferredDeviceID")
+        defaults.set("invalid", forKey: "preferredSecureDeviceID")
         precondition(Stick.preferred(in: defaults) == nil)
 
         let hex = Data(String(repeating: "aB", count: 32).utf8)

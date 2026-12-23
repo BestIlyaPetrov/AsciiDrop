@@ -25,7 +25,7 @@ from protocol import (
     build_persistence,
     format_status,
     iter_text_chunks,
-    parse_pairing_code,
+    check_link,
     validate_ascii_text,
 )
 
@@ -55,7 +55,6 @@ class SenderApp(ttk.Frame):
         self.devices = []
         self.status = tk.StringVar(value="Scan for a nearby AsciiDrop stick.")
         self.persist = tk.BooleanVar(value=False)
-        self.pairing_code = tk.StringVar()
         self.bluetooth = BluetoothLoop()
         self._build()
 
@@ -73,17 +72,15 @@ class SenderApp(ttk.Frame):
         device_row.columnconfigure(0, weight=1)
         ttk.Label(device_row, text="Nearby sticks").grid(row=0, column=0, sticky="w")
         ttk.Button(device_row, text="Scan", command=self.scan).grid(row=0, column=1, padx=(8, 0))
-        ttk.Button(device_row, text="Claim selected", command=self.claim_selected).grid(row=0, column=2, padx=(8, 0))
+        ttk.Button(device_row, text="Pair", command=self.claim_selected).grid(row=0, column=2, padx=(8, 0))
 
         self.device_list = tk.Listbox(self, height=5, exportselection=False)
         self.device_list.grid(row=1, column=0, sticky="ew", pady=(0, 12))
 
-        pairing_row = ttk.Frame(self)
-        pairing_row.grid(row=2, column=0, sticky="ew", pady=(0, 12))
-        ttk.Label(pairing_row, text="Four-digit code shown on stick").grid(row=0, column=0, sticky="w")
-        ttk.Entry(pairing_row, textvariable=self.pairing_code, width=7).grid(row=0, column=1, padx=(8, 0))
+        ttk.Label(self, text="Hold BOOT for 3 seconds, click Pair, then enter the stick’s six digits in macOS.").grid(
+            row=2, column=0, sticky="w", pady=(0, 12))
 
-        ttk.Label(self, text="Text to type (ASCII in V1)").grid(row=3, column=0, sticky="nw")
+        ttk.Label(self, text="Text to type (ASCII)").grid(row=3, column=0, sticky="nw")
         self.text = tk.Text(self, height=10, wrap="word")
         self.text.grid(row=4, column=0, sticky="nsew", pady=(4, 8))
 
@@ -126,13 +123,19 @@ class SenderApp(ttk.Frame):
     def _status_notification(self, _sender: int, payload: bytearray) -> None:
         self.root.after(0, lambda: self.status.set(format_status(payload)))
 
+    async def _prepare_link(self, client: BleakClient, *, claiming: bool) -> None:
+        # CoreBluetooth handles passkey entry when accessing the protected status.
+        status = await asyncio.wait_for(client.read_gatt_char(STATUS_UUID), timeout=65)
+        check_link(status, claiming=claiming)
+        await client.start_notify(STATUS_UUID, self._status_notification)
+
     async def _with_authenticated_client(self, device, action) -> None:
         token = get_token(device.address)
         if not token:
-            raise ValueError("This Mac has not claimed that stick yet. Press Claim selected first.")
+            raise ValueError("This Mac has not claimed that stick yet. Press Pair first.")
 
         async with BleakClient(device) as client:
-            await client.start_notify(STATUS_UUID, self._status_notification)
+            await self._prepare_link(client, claiming=False)
             await client.write_gatt_char(CONTROL_UUID, build_auth(token), response=True)
             await action(client)
             await asyncio.sleep(0.25)
@@ -149,7 +152,7 @@ class SenderApp(ttk.Frame):
             self.device_list.delete(0, tk.END)
             for device in devices:
                 self.device_list.insert(tk.END, f"{device.name or 'Unnamed device'} — {device.address}")
-            self.status.set("Select a stick, then claim it or send text." if devices else "No AsciiDrop sticks found.")
+            self.status.set("Select a stick, then pair it or send text." if devices else "No AsciiDrop sticks found.")
 
         self._run(operation, show_devices)
 
@@ -159,19 +162,13 @@ class SenderApp(ttk.Frame):
         except ValueError as error:
             messagebox.showwarning(APP_NAME, str(error))
             return
-        try:
-            code = parse_pairing_code(self.pairing_code.get())
-        except ValueError as error:
-            messagebox.showwarning(APP_NAME, str(error))
-            return
-
         token = secrets.token_bytes(32)
-        self.status.set("Claiming stick…")
+        self.status.set("Enter the six-digit passkey in the macOS Bluetooth dialog.")
 
         async def operation() -> None:
             async with BleakClient(device) as client:
-                await client.start_notify(STATUS_UUID, self._status_notification)
-                await client.write_gatt_char(CONTROL_UUID, build_claim(code, token), response=True)
+                await self._prepare_link(client, claiming=True)
+                await client.write_gatt_char(CONTROL_UUID, build_claim(token), response=True)
                 await asyncio.sleep(0.25)
 
         def save(_result) -> None:

@@ -40,12 +40,16 @@ It is useful when setting up a new machine: copy a password from your password m
 
 The target computer receives keypresses, not a clipboard update. If you are sending a command to a terminal, review it before sending—then press Enter yourself unless the text intentionally includes a newline.
 
-### First-time pairing
+### First-time pairing and upgrades
 
-1. Plug the stick in normally.
-2. Hold **BOOT** for three seconds. Its display shows a four-digit code for one minute.
-3. In the native Mac app, select `AsciiDrop`, enter the displayed code, and click **Pair**. In the Python sender, use **Scan** and **Claim selected**.
-4. The sender saves an owner token in the Mac Keychain. Future sends authenticate with that token.
+Upgrade the firmware and sender together. The new service uses a different UUID. If you used the older four-digit pairing flow, forget the stick in System Settings → Bluetooth before pairing again. The old owner key cannot authorize the new firmware.
+
+1. Plug in the stick normally. Open just one sender and select the stick. In Python click **Scan** first.
+2. Hold **BOOT** for three seconds to open the one-minute pairing window.
+3. Click **Pair**. Enter the six digits displayed on the stick, including leading zeros, in the **macOS Bluetooth dialog**. Cancel if the stick does not show a fresh passkey.
+4. After pairing, both senders share the new owner token in Mac Keychain. Use **Use saved key** in Swift if you first paired in Python.
+
+If the system bond remains after the app key is forgotten, forget the device in macOS Bluetooth settings before repeating these steps. Test with harmless text after pairing and again after unplugging and reconnecting.
 
 The BOOT button also provides simple local control:
 
@@ -93,7 +97,7 @@ To flash or recover the stick:
 
 1. Unplug it.
 2. Hold **BOOT** while plugging it directly into the development Mac, then release it.
-3. Find the serial port, usually `/dev/cu.usbmodem*`.
+3. Find the serial port via `ls /dev/cu.usbmodem*`.
 4. Flash it with ESP-IDF:
 
    ```bash
@@ -109,8 +113,8 @@ The development build exposes both a keyboard and a TinyUSB CDC diagnostics seri
 
 AsciiDrop is designed to make a physical, local workflow more convenient—not to make typing magically risk-free.
 
-- Bluetooth commands require an encrypted connection and the owner token.
-- Claiming or replacing an owner requires a physical pairing window and the code shown on the stick.
+- The stick requires authenticated LE Secure Connections with a 128-bit key. Typing also requires the owner token.
+- Claiming or replacing an owner requires a fresh Bluetooth passkey exchange during the physical pairing window.
 - The sender never displays clipboard text after either paste action, but the source app and macOS clipboard retain it under their normal behavior. Clear or replace the clipboard after handling a secret if needed.
 - The current protocol is limited to **ASCII with a US keyboard layout**, up to 4,096 bytes. Emoji, accented characters, and other Unicode text are rejected before sending.
 - The stick types into whichever application currently has keyboard focus. Check focus before sending secrets or commands.

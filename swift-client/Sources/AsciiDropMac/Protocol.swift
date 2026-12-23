@@ -1,10 +1,10 @@
 import Foundation
 
 enum AsciiDropProtocol {
-    static let service = "7b6f2d70-278a-4e37-90e0-ae1bc3649a01"
-    static let control = "7b6f2d71-278a-4e37-90e0-ae1bc3649a01"
-    static let text = "7b6f2d72-278a-4e37-90e0-ae1bc3649a01"
-    static let status = "7b6f2d73-278a-4e37-90e0-ae1bc3649a01"
+    static let service = "7b6f2d70-278a-4e37-90e0-ae1bc3649a02"
+    static let control = "7b6f2d71-278a-4e37-90e0-ae1bc3649a02"
+    static let text = "7b6f2d72-278a-4e37-90e0-ae1bc3649a02"
+    static let status = "7b6f2d73-278a-4e37-90e0-ae1bc3649a02"
 
     static let claim: UInt8 = 0x01
     static let auth: UInt8 = 0x02
@@ -18,7 +18,7 @@ enum AsciiDropProtocol {
 
     static func ascii(_ string: String) throws -> Data {
         guard let data = string.data(using: .ascii) else {
-            throw ClientError.message("V1 supports ASCII text only; remove emoji or accented characters.")
+            throw ClientError.message("AsciiDrop supports ASCII text only; remove emoji or accented characters.")
         }
         guard !data.isEmpty else { throw ClientError.message("Enter some text first.") }
         guard data.count <= 4096 else {
@@ -27,16 +27,17 @@ enum AsciiDropProtocol {
         return data
     }
 
-    static func pairingCode(_ string: String) throws -> UInt32 {
-        let value = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count == 4, value.allSatisfy(\.isNumber), let code = UInt32(value) else {
-            throw ClientError.message("Enter the four-digit code shown on the stick.")
+    static func checkLink(_ status: Data, claiming: Bool) throws {
+        guard status == Data([1, 2, 0]) || status == Data([1, 2, 1]) else {
+            throw ClientError.message("Update the stick firmware for LE Secure Connections.")
         }
-        return code
+        if claiming && status.last != 1 {
+            throw ClientError.message("Forget AsciiDrop in macOS Bluetooth settings, hold BOOT and pair again.")
+        }
     }
 
-    static func claimFrame(code: UInt32, token: Data) -> Data {
-        Data([claim] + littleEndian(code) + token)
+    static func claimFrame(token: Data) -> Data {
+        Data([claim]) + token
     }
 
     static func beginFrame(_ text: Data, secure: Bool = false) -> Data {

@@ -15,7 +15,6 @@ struct AsciiDropApp: App {
 
 private struct ContentView: View {
     @ObservedObject var client: AsciiDropClient
-    @State private var pairingCode = ""
     @State private var confirmForget = false
     @State private var text = ""
     @State private var remember = false
@@ -67,11 +66,10 @@ private struct ContentView: View {
         }
         .padding(18)
         .frame(minWidth: 560, minHeight: 390)
-        .onChange(of: client.selectedID) { _ in pairingCode = "" }
         .confirmationDialog("Forget this stick?", isPresented: $confirmForget) {
             Button("Forget stick", role: .destructive) { client.forget() }
         } message: {
-            Text("This deletes the key shared with the Python sender on this Mac. You’ll need the stick’s four-digit code to pair again.")
+            Text("This deletes the key shared with the Python sender on this Mac. To pair again, also forget AsciiDrop in macOS Bluetooth settings.")
         }
         .alert(item: $client.alert) { alert in
             Alert(title: Text("AsciiDrop"), message: Text(alert.message), dismissButton: .default(Text("OK")))
@@ -86,18 +84,10 @@ private struct ContentView: View {
             .frame(minHeight: 95)
             Button("Use saved key") { client.join() }
                 .disabled(client.selectedID == nil)
-            Text("For a new pairing, hold BOOT for three seconds and enter the code on the stick.")
+            Text("Hold BOOT for three seconds, click Pair, then enter the stick’s six-digit passkey in the macOS Bluetooth dialog.")
                 .font(.callout)
-            HStack {
-                TextField("Code", text: $pairingCode)
-                    .frame(width: 75)
-                    .textFieldStyle(.roundedBorder)
-                Button("Pair") {
-                    client.join(code: pairingCode)
-                    pairingCode = ""
-                }
-                .disabled(client.selectedID == nil || pairingCode.count != 4)
-            }
+            Button("Pair") { client.join(claim: true) }
+                .disabled(client.selectedID == nil)
         }
         .disabled(client.joining || client.state == .offline)
     }

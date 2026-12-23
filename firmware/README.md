@@ -14,11 +14,11 @@ The USB plug is used in USB-OTG device mode. The application defines a composite
 
 ## BLE protocol
 
-The custom service UUID is `7b6f2d70-278a-4e37-90e0-ae1bc3649a01`. Commands are private to this project, framed in `main/protocol.h`, and are deliberately small:
+The v2 service UUID is `7b6f2d70-278a-4e37-90e0-ae1bc3649a02`. Use the security settings in `sdkconfig.defaults` with ESP-IDF 6.1. Regenerate any older local configuration with `idf.py set-target esp32s3` after backing up custom settings.
 
-1. A physical hold opens pairing and shows a four-digit code.
-2. `CLAIM` sends that code and a new 32-byte owner token.
-3. Every later connection sends `AUTH` with the owner token.
-4. `BEGIN`, ordered `TEXT_CHUNK` writes, and `TYPE` send a bounded ASCII payload with a CRC32.
+1. Hold BOOT for three seconds. For one minute the stick permits pairing and replacement of existing bonds. The stick generates a fresh six-digit Bluetooth passkey when NimBLE requests one. Enter it in macOS.
+2. The firmware checks the encrypted, authenticated connection and a stored Secure Connections bond with a 16-byte key. The sender reads the protected status before subscribing or sending credentials. The read returns three bytes representing ready (1), protocol version (2) and whether a fresh claim is available (0 or 1).
+3. On that same connection, `CLAIM` carries a new 32-byte owner token. The passkey stays out of application frames. Later connections send `AUTH` with the saved token.
+4. `BEGIN` or `BEGIN_SECURE`, ordered `TEXT_CHUNK` writes and `TYPE` transfer bounded ASCII text with a CRC32. Secure Paste bypasses Repeat and storage.
 
-The Mac sender contains matching constants in `sender/protocol.py`. Keep the two files synchronized when changing the protocol.
+Keep `main/protocol.h`, `sender/protocol.py` and `swift-client/Sources/AsciiDropMac/Protocol.swift` synchronized.

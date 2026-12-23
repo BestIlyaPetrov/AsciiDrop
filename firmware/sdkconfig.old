@@ -1168,25 +1168,18 @@ CONFIG_BT_NIMBLE_GATT_SERVER=y
 #
 # default:
 CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
-# default:
-CONFIG_BT_NIMBLE_SM_LEGACY=y
-# default:
+# CONFIG_BT_NIMBLE_SM_LEGACY is not set
 CONFIG_BT_NIMBLE_SM_SC=y
-# default:
 # CONFIG_BT_NIMBLE_SM_SC_DEBUG_KEYS is not set
 # default:
 CONFIG_BT_NIMBLE_LL_CFG_FEAT_LE_ENCRYPTION=y
-# default:
-CONFIG_BT_NIMBLE_SM_LVL=0
-# default:
-CONFIG_BT_NIMBLE_SM_SC_ONLY=0
+CONFIG_BT_NIMBLE_SM_LVL=3
+CONFIG_BT_NIMBLE_SM_SC_ONLY=1
 # default:
 # CONFIG_BT_NIMBLE_SMP_ID_RESET is not set
-# default:
-# CONFIG_BT_NIMBLE_NVS_PERSIST is not set
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
 # default:
 CONFIG_BT_NIMBLE_MAX_BONDS=3
-# default:
 # CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION is not set
 # end of Security (SMP)
 
@@ -1758,6 +1751,13 @@ CONFIG_I2C_MASTER_ISR_HANDLER_IN_IRAM=y
 # default:
 # CONFIG_I2S_ENABLE_DEBUG_LOG is not set
 # end of ESP-Driver:I2S Configurations
+
+#
+# ESP-Driver:SD Host SDMMC Controller Configurations
+#
+# default:
+# CONFIG_SD_HOST_SDMMC_ISR_CACHE_SAFE is not set
+# end of ESP-Driver:SD Host SDMMC Controller Configurations
 
 #
 # ESP-Driver:SPI Configurations
@@ -2683,6 +2683,110 @@ CONFIG_ESP_WIFI_REMOTE_LIBRARY_HOSTED=y
 # default:
 CONFIG_ESP_WIFI_REMOTE_EAP_ENABLED=y
 # end of Wi-Fi Remote
+
+#
+# FAT Filesystem support
+#
+# default:
+CONFIG_FATFS_VOLUME_COUNT=2
+# default:
+# CONFIG_FATFS_LFN_NONE is not set
+# default:
+CONFIG_FATFS_LFN_HEAP=y
+# default:
+# CONFIG_FATFS_LFN_STACK is not set
+# default:
+# CONFIG_FATFS_SECTOR_512 is not set
+# default:
+CONFIG_FATFS_SECTOR_4096=y
+# default:
+# CONFIG_FATFS_CODEPAGE_DYNAMIC is not set
+# default:
+CONFIG_FATFS_CODEPAGE_437=y
+# default:
+# CONFIG_FATFS_CODEPAGE_720 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_737 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_771 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_775 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_850 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_852 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_855 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_857 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_860 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_861 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_862 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_863 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_864 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_865 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_866 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_869 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_932 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_936 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_949 is not set
+# default:
+# CONFIG_FATFS_CODEPAGE_950 is not set
+# default:
+CONFIG_FATFS_CODEPAGE=437
+# default:
+CONFIG_FATFS_MAX_LFN=255
+# default:
+CONFIG_FATFS_API_ENCODING_ANSI_OEM=y
+# default:
+# CONFIG_FATFS_API_ENCODING_UTF_8 is not set
+# default:
+CONFIG_FATFS_FS_LOCK=0
+# default:
+CONFIG_FATFS_TIMEOUT_MS=10000
+# default:
+CONFIG_FATFS_PER_FILE_CACHE=y
+# default:
+CONFIG_FATFS_ALLOC_PREFER_ALIGNED_WORK_BUFFERS=y
+# default:
+# CONFIG_FATFS_USE_FASTSEEK is not set
+# default:
+CONFIG_FATFS_USE_STRFUNC_NONE=y
+# default:
+# CONFIG_FATFS_USE_STRFUNC_WITHOUT_CRLF_CONV is not set
+# default:
+# CONFIG_FATFS_USE_STRFUNC_WITH_CRLF_CONV is not set
+# default:
+CONFIG_FATFS_VFS_FSTAT_BLKSIZE=0
+# default:
+# CONFIG_FATFS_IMMEDIATE_FSYNC is not set
+# default:
+# CONFIG_FATFS_USE_LABEL is not set
+# default:
+CONFIG_FATFS_LINK_LOCK=y
+# default:
+CONFIG_FATFS_USE_DYN_BUFFERS=y
+
+#
+# File system free space calculation behavior
+#
+# default:
+CONFIG_FATFS_DONT_TRUST_FREE_CLUSTER_CNT=0
+# default:
+CONFIG_FATFS_DONT_TRUST_LAST_ALLOC=0
+# end of File system free space calculation behavior
+# end of FAT Filesystem support
 
 #
 # FreeRTOS
@@ -3653,6 +3757,13 @@ CONFIG_PTHREAD_TASK_NAME_DEFAULT="pthread"
 # end of PThreads
 
 #
+# SD Protocol Layer Configuration
+#
+# default:
+CONFIG_SD_ENABLE_SDIO_SUPPORT=y
+# end of SD Protocol Layer Configuration
+
+#
 # MMU Config
 #
 # default:
@@ -3807,6 +3918,148 @@ CONFIG_VFS_SEMIHOSTFS_MAX_MOUNT_POINTS=1
 # default:
 CONFIG_VFS_INITIALIZE_DEV_NULL=y
 # end of Virtual file system
+
+#
+# Wear Levelling
+#
+# default:
+# CONFIG_WL_SECTOR_SIZE_512 is not set
+# default:
+CONFIG_WL_SECTOR_SIZE_4096=y
+# default:
+CONFIG_WL_SECTOR_SIZE=4096
+# end of Wear Levelling
+
+#
+# TinyUSB Stack
+#
+# default:
+CONFIG_TINYUSB_DEBUG_LEVEL=1
+
+#
+# TinyUSB DCD
+#
+# default:
+# CONFIG_TINYUSB_MODE_SLAVE is not set
+# default:
+CONFIG_TINYUSB_MODE_DMA=y
+# end of TinyUSB DCD
+
+#
+# TinyUSB callbacks
+#
+# default:
+# CONFIG_TINYUSB_SUSPEND_CALLBACK is not set
+# default:
+# CONFIG_TINYUSB_RESUME_CALLBACK is not set
+# end of TinyUSB callbacks
+
+#
+# Power management
+#
+# default:
+CONFIG_TINYUSB_SOC_USB_UTMI_PHY_SUPPORTED=y
+# end of Power management
+
+#
+# Descriptor configuration
+#
+
+#
+# You can provide your custom descriptors via tinyusb_driver_install()
+#
+# default:
+CONFIG_TINYUSB_DESC_USE_ESPRESSIF_VID=y
+# default:
+CONFIG_TINYUSB_DESC_USE_DEFAULT_PID=y
+# default:
+CONFIG_TINYUSB_DESC_BCD_DEVICE=0x0100
+# default:
+CONFIG_TINYUSB_DESC_MANUFACTURER_STRING="Espressif Systems"
+# default:
+CONFIG_TINYUSB_DESC_PRODUCT_STRING="Espressif Device"
+# default:
+CONFIG_TINYUSB_DESC_SERIAL_STRING="123456"
+# default:
+CONFIG_TINYUSB_DESC_CDC_STRING="Espressif CDC Device"
+# end of Descriptor configuration
+
+#
+# Mass Storage Class (MSC)
+#
+# default:
+# CONFIG_TINYUSB_MSC_ENABLED is not set
+# end of Mass Storage Class (MSC)
+
+#
+# Media Transfer Protocol (MTP)
+#
+# default:
+# CONFIG_TINYUSB_MTP_ENABLED is not set
+# end of Media Transfer Protocol (MTP)
+
+#
+# Communication Device Class (CDC)
+#
+CONFIG_TINYUSB_CDC_ENABLED=y
+CONFIG_TINYUSB_CDC_COUNT=1
+# default:
+CONFIG_TINYUSB_CDC_RX_BUFSIZE=512
+# default:
+CONFIG_TINYUSB_CDC_TX_BUFSIZE=512
+# default:
+CONFIG_TINYUSB_CDC_EP_BUFSIZE=512
+# end of Communication Device Class (CDC)
+
+#
+# Musical Instrument Digital Interface (MIDI)
+#
+# default:
+CONFIG_TINYUSB_MIDI_COUNT=0
+# end of Musical Instrument Digital Interface (MIDI)
+
+#
+# Human Interface Device Class (HID)
+#
+CONFIG_TINYUSB_HID_COUNT=1
+# end of Human Interface Device Class (HID)
+
+#
+# Device Firmware Upgrade (DFU)
+#
+# default:
+# CONFIG_TINYUSB_DFU_MODE_DFU is not set
+# default:
+# CONFIG_TINYUSB_DFU_MODE_DFU_RUNTIME is not set
+# default:
+CONFIG_TINYUSB_DFU_MODE_NONE=y
+# end of Device Firmware Upgrade (DFU)
+
+#
+# Bluetooth Host Class (BTH)
+#
+# default:
+# CONFIG_TINYUSB_BTH_ENABLED is not set
+# end of Bluetooth Host Class (BTH)
+
+#
+# Network driver (ECM/NCM/RNDIS)
+#
+# default:
+# CONFIG_TINYUSB_NET_MODE_ECM_RNDIS is not set
+# default:
+# CONFIG_TINYUSB_NET_MODE_NCM is not set
+# default:
+CONFIG_TINYUSB_NET_MODE_NONE=y
+# end of Network driver (ECM/NCM/RNDIS)
+
+#
+# Vendor Specific Interface
+#
+# default:
+CONFIG_TINYUSB_VENDOR_COUNT=0
+# end of Vendor Specific Interface
+# end of TinyUSB Stack
 # end of Component config
 
 # default:
@@ -3858,11 +4111,11 @@ CONFIG_NIMBLE_ROLE_CENTRAL=y
 CONFIG_NIMBLE_ROLE_PERIPHERAL=y
 CONFIG_NIMBLE_ROLE_BROADCASTER=y
 CONFIG_NIMBLE_ROLE_OBSERVER=y
-CONFIG_NIMBLE_SM_LEGACY=y
+# CONFIG_NIMBLE_SM_LEGACY is not set
 CONFIG_NIMBLE_SM_SC=y
 # CONFIG_NIMBLE_SM_SC_DEBUG_KEYS is not set
-CONFIG_BT_NIMBLE_SM_SC_LVL=0
-# CONFIG_NIMBLE_NVS_PERSIST is not set
+CONFIG_BT_NIMBLE_SM_SC_LVL=3
+CONFIG_NIMBLE_NVS_PERSIST=y
 CONFIG_NIMBLE_MAX_BONDS=3
 CONFIG_NIMBLE_RPA_TIMEOUT=900
 CONFIG_NIMBLE_MAX_CONNECTIONS=3

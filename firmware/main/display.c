@@ -206,6 +206,6 @@ void display_show_status(const char *line_one, const char *line_two)
 void display_show_pairing_code(uint32_t code)
 {
     char code_text[20];
-    snprintf(code_text, sizeof(code_text), "CODE %04u", (unsigned)code);
+    snprintf(code_text, sizeof(code_text), "CODE %06u", (unsigned)code);
     display_show_status("PAIR THIS MAC", code_text);
 }

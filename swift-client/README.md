@@ -21,8 +21,8 @@ No Apple Developer account, App Store review, or notarization is needed to run t
 Plug the stick into the target computer and launch the app. It scans automatically.
 
 - **Already paired with AsciiDrop on this Mac?** Select your stick and click **Use saved key** once. Both AsciiDrop senders share the same Keychain entry.
-- **Upgrading from the previous brand?** Pair once with a new code. Flash the updated firmware first if you want the stick to display and advertise the new name.
-- **New stick?** Select it, hold BOOT for three seconds, enter the displayed four-digit code and click **Pair**. Pairing replaces the stick's previous owner key.
+- **Upgrading from four-digit pairing?** Flash the new firmware and forget the old Bluetooth device in macOS System Settings. Pair again to create a new owner key.
+- **New pairing?** Select the stick, hold BOOT for three seconds and click **Pair**. Enter the six digits shown on the stick in the macOS Bluetooth dialog. Finish within one minute. If the stick does not show a fresh passkey, cancel and check for an existing Bluetooth bond.
 
 After authentication the app remembers the stick's Bluetooth identifier and name. It keeps the connection open between commands and reconnects on launch or when the stick returns. Wait for **Connected** before sending. If a transfer is interrupted, check the target before resending. AsciiDrop never resends automatically.
 

@@ -5,7 +5,7 @@ enum TokenStore {
     // Keep the Python client's service, UUID account and hex encoding.
     private static func identity(_ id: UUID) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "AsciiDrop owner token",
+         kSecAttrService as String: "AsciiDrop SC owner token",
          kSecAttrAccount as String: id.uuidString]
     }
 
@@ -22,7 +22,7 @@ enum TokenStore {
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound {
-            throw ClientError.message("No saved key for this stick. Select it in pairing and enter its four-digit code.")
+            throw ClientError.message("No saved key for this stick. Hold BOOT and choose Pair.")
         }
         try check(status)
         guard let stored = result as? Data else { throw ClientError.message("Unreadable Keychain entry.") }

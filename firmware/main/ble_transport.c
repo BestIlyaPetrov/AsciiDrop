@@ -1,5 +1,6 @@
 #include "ble_transport.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -10,6 +11,13 @@
 #include "host/ble_gatt.h"
 #include "host/ble_gap.h"
 #include "host/ble_hs.h"
+#include "host/ble_sm.h"
+#include "host/ble_store.h"
+
+#if !CONFIG_BT_NIMBLE_SM_SC || !CONFIG_BT_NIMBLE_SM_SC_ONLY || CONFIG_BT_NIMBLE_SM_LEGACY || \
+    CONFIG_BT_NIMBLE_SM_SC_DEBUG_KEYS || CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION
+#error "Apply firmware/sdkconfig.defaults for authenticated LE Secure Connections"
+#endif
 #include "host/util/util.h"
 #include "nvs.h"
 #include "nimble/nimble_port.h"
@@ -28,13 +36,13 @@ void ble_store_config_init(void);
 static const char *TAG = "ble";
 
 static const ble_uuid128_t s_service_uuid = BLE_UUID128_INIT(
-    0x01, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x70, 0x2d, 0x6f, 0x7b);
+    0x02, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x70, 0x2d, 0x6f, 0x7b);
 static const ble_uuid128_t s_control_uuid = BLE_UUID128_INIT(
-    0x01, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x71, 0x2d, 0x6f, 0x7b);
+    0x02, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x71, 0x2d, 0x6f, 0x7b);
 static const ble_uuid128_t s_text_uuid = BLE_UUID128_INIT(
-    0x01, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x72, 0x2d, 0x6f, 0x7b);
+    0x02, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x72, 0x2d, 0x6f, 0x7b);
 static const ble_uuid128_t s_status_uuid = BLE_UUID128_INIT(
-    0x01, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x73, 0x2d, 0x6f, 0x7b);
+    0x02, 0x9a, 0x64, 0xc3, 0x1b, 0xae, 0xe0, 0x90, 0x37, 0x4e, 0x8a, 0x27, 0x73, 0x2d, 0x6f, 0x7b);
 
 static uint16_t s_control_handle;
 static uint16_t s_text_handle;
@@ -44,9 +52,10 @@ static uint8_t s_own_addr_type;
 static bool s_authenticated;
 static bool s_has_owner;
 static uint8_t s_owner_token[ASCIIDROP_OWNER_TOKEN_BYTES];
-static bool s_pairing_open;
-static uint32_t s_pairing_code;
-static TickType_t s_pairing_expires;
+static atomic_bool s_link_verified;
+static atomic_bool s_pairing_open;
+static bool s_passkey_issued;
+static _Atomic TickType_t s_pairing_started;
 static uint8_t s_received_text[ASCIIDROP_MAX_TEXT_BYTES];
 static uint16_t s_expected_length;
 static uint16_t s_received_length;
@@ -73,19 +82,24 @@ static const struct ble_gatt_chr_def s_characteristics[] = {
     {
         .uuid = &s_control_uuid.u,
         .access_cb = gatt_access,
-        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
+        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN,
+        .min_key_size = 16,
         .val_handle = &s_control_handle,
     },
     {
         .uuid = &s_text_uuid.u,
         .access_cb = gatt_access,
-        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC,
+        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN,
+        .min_key_size = 16,
         .val_handle = &s_text_handle,
     },
     {
         .uuid = &s_status_uuid.u,
         .access_cb = gatt_access,
-        .flags = BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_READ,
+        .flags = BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_READ |
+                 BLE_GATT_CHR_F_READ_ENC | BLE_GATT_CHR_F_READ_AUTHEN |
+                 BLE_GATT_CHR_F_NOTIFY_INDICATE_ENC | BLE_GATT_CHR_F_NOTIFY_INDICATE_AUTHEN,
+        .min_key_size = 16,
         .val_handle = &s_status_handle,
     },
     {0},
@@ -110,15 +124,16 @@ static uint32_t read_u32(const uint8_t *value)
     return (uint32_t)value[0] | ((uint32_t)value[1] << 8) | ((uint32_t)value[2] << 16) | ((uint32_t)value[3] << 24);
 }
 
-static void save_owner_token(void)
+static bool save_owner_token(const uint8_t *token)
 {
     nvs_handle_t nvs;
     if (nvs_open("asciidrop", NVS_READWRITE, &nvs) != ESP_OK) {
-        return;
+        return false;
     }
-    nvs_set_blob(nvs, "owner_token", s_owner_token, sizeof(s_owner_token));
-    nvs_commit(nvs);
+    bool saved = nvs_set_blob(nvs, "owner_sc", token, sizeof(s_owner_token)) == ESP_OK &&
+                 nvs_commit(nvs) == ESP_OK;
     nvs_close(nvs);
+    return saved;
 }
 
 static void load_owner_token(void)
@@ -128,17 +143,34 @@ static void load_owner_token(void)
     if (nvs_open("asciidrop", NVS_READONLY, &nvs) != ESP_OK) {
         return;
     }
-    s_has_owner = nvs_get_blob(nvs, "owner_token", s_owner_token, &length) == ESP_OK && length == sizeof(s_owner_token);
+    s_has_owner = nvs_get_blob(nvs, "owner_sc", s_owner_token, &length) == ESP_OK && length == sizeof(s_owner_token);
     nvs_close(nvs);
 }
 
 static bool pairing_is_open(void)
 {
-    if (s_pairing_open && xTaskGetTickCount() >= s_pairing_expires) {
+    if (s_pairing_open && xTaskGetTickCount() - s_pairing_started >= pdMS_TO_TICKS(60000)) {
         s_pairing_open = false;
         display_show_status("PAIRING EXPIRED", "HOLD TO TRY AGAIN");
     }
     return s_pairing_open;
+}
+
+// A restored bond may predate the SC-only firmware.
+static bool verify_bond(uint16_t handle)
+{
+    struct ble_gap_conn_desc desc;
+    if (handle != s_connection_handle || ble_gap_conn_find(handle, &desc) != 0 ||
+        !desc.sec_state.encrypted || !desc.sec_state.authenticated ||
+        !desc.sec_state.bonded || desc.sec_state.key_size != 16) {
+        return false;
+    }
+    struct ble_store_key_sec key = {.peer_addr = desc.peer_id_addr};
+    struct ble_store_value_sec bond;
+    bool valid = ble_store_read_our_sec(&key, &bond) == 0
+                 && bond.ltk_present && bond.sc && bond.authenticated && bond.key_size == 16;
+    clear_text((uint8_t *)&bond, sizeof(bond));
+    return valid;
 }
 
 static bool is_authenticated(uint16_t connection_handle)
@@ -148,7 +180,7 @@ static bool is_authenticated(uint16_t connection_handle)
 
 void ble_transport_notify_status(uint8_t state, uint16_t value)
 {
-    if (s_connection_handle == BLE_HS_CONN_HANDLE_NONE || s_status_handle == 0) {
+    if (s_connection_handle == BLE_HS_CONN_HANDLE_NONE || s_status_handle == 0 || !s_link_verified) {
         return;
     }
     uint8_t payload[] = {state, value & 0xff, value >> 8};
@@ -172,26 +204,25 @@ static int handle_control(uint16_t connection_handle, const uint8_t *buffer, uin
 
     switch (buffer[0]) {
     case ASCIIDROP_CMD_CLAIM:
-        if (length != 1 + sizeof(uint32_t) + ASCIIDROP_OWNER_TOKEN_BYTES) {
+        if (length != 1 + ASCIIDROP_OWNER_TOKEN_BYTES) {
             display_show_status("CLAIM FAILED", "BAD REQUEST");
             notify_error(ASCIIDROP_ERROR_BAD_FRAME);
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
         }
-        if (!pairing_is_open()) {
+        if (!s_passkey_issued || !pairing_is_open()) {
             display_show_status("PAIRING CLOSED", "HOLD BOOT 3 SEC");
             notify_error(ASCIIDROP_ERROR_NOT_PAIRED);
             return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
         }
-        if (read_u32(&buffer[1]) != s_pairing_code) {
-            display_show_status("CODE MISMATCH", "TRY AGAIN");
-            notify_error(ASCIIDROP_ERROR_NOT_PAIRED);
-            return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+        if (!save_owner_token(&buffer[1])) {
+            display_show_status("SAVE FAILED", "RETRY PAIRING");
+            return BLE_ATT_ERR_UNLIKELY;
         }
-        memcpy(s_owner_token, &buffer[5], sizeof(s_owner_token));
+        memcpy(s_owner_token, &buffer[1], sizeof(s_owner_token));
+        s_passkey_issued = false;
         s_has_owner = true;
         s_authenticated = true;
         s_pairing_open = false;
-        save_owner_token();
         display_show_status("MAC PAIRED", "READY TO TYPE");
         ble_transport_notify_status(ASCIIDROP_STATUS_PAIRED, 0);
         return 0;
@@ -290,8 +321,11 @@ static int gatt_access(uint16_t connection_handle, uint16_t attribute_handle,
                        struct ble_gatt_access_ctxt *context, void *argument)
 {
     (void)argument;
+    if (!s_link_verified || connection_handle != s_connection_handle) {
+        return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    }
     if (context->op == BLE_GATT_ACCESS_OP_READ_CHR && attribute_handle == s_status_handle) {
-        const uint8_t ready[] = {ASCIIDROP_STATUS_READY, 0, 0};
+        const uint8_t ready[] = {ASCIIDROP_STATUS_READY, 2, s_passkey_issued && pairing_is_open()};
         return os_mbuf_append(context->om, ready, sizeof(ready)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
     }
     if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
@@ -359,8 +393,10 @@ static int gap_event(struct ble_gap_event *event, void *argument)
     switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
+            s_link_verified = false;
             s_connection_handle = event->connect.conn_handle;
             s_authenticated = false;
+            s_passkey_issued = false;
             ESP_LOGI(TAG, "BLE connected");
             ble_gap_security_initiate(s_connection_handle);
         } else {
@@ -369,9 +405,14 @@ static int gap_event(struct ble_gap_event *event, void *argument)
         return 0;
 
     case BLE_GAP_EVENT_DISCONNECT:
+        s_link_verified = false;
         reset_transfer();
         s_connection_handle = BLE_HS_CONN_HANDLE_NONE;
         s_authenticated = false;
+        if (s_passkey_issued) {
+            display_show_status("DISCONNECTED", "RETRY PAIRING");
+        }
+        s_passkey_issued = false;
         ESP_LOGI(TAG, "BLE disconnected: %d", event->disconnect.reason);
         start_advertising();
         return 0;
@@ -380,8 +421,46 @@ static int gap_event(struct ble_gap_event *event, void *argument)
         start_advertising();
         return 0;
 
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        struct ble_gap_conn_desc desc;
+        if (!pairing_is_open() || ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) != 0 ||
+            ble_store_util_delete_peer(&desc.peer_id_addr) != 0) {
+            return BLE_GAP_REPEAT_PAIRING_IGNORE;
+        }
+        return BLE_GAP_REPEAT_PAIRING_RETRY;
+    }
+
+    case BLE_GAP_EVENT_PASSKEY_ACTION: {
+        uint16_t handle = event->passkey.conn_handle;
+        s_link_verified = false;
+        s_authenticated = false;
+        reset_transfer();
+        if (handle == s_connection_handle && pairing_is_open() &&
+            event->passkey.params.action == BLE_SM_IOACT_DISP) {
+            struct ble_sm_io io = {.action = BLE_SM_IOACT_DISP, .passkey = esp_random() % 1000000};
+            display_show_pairing_code(io.passkey);
+            s_passkey_issued = true;
+            if (ble_sm_inject_io(handle, &io) == 0) {
+                return 0;
+            }
+            s_passkey_issued = false;
+        }
+        display_show_status("PAIRING CLOSED", "HOLD BOOT 3 SEC");
+        ble_gap_terminate(handle, BLE_ERR_AUTH_FAIL);
+        return 0;
+    }
+
     case BLE_GAP_EVENT_ENC_CHANGE:
-        ESP_LOGI(TAG, "BLE encryption changed: %d", event->enc_change.status);
+        s_link_verified = event->enc_change.status == 0 && verify_bond(event->enc_change.conn_handle);
+        if (!s_link_verified) {
+            s_authenticated = false;
+            s_passkey_issued = false;
+            reset_transfer();
+            display_show_status("PAIRING FAILED", "FORGET AND PAIR");
+            ble_gap_terminate(event->enc_change.conn_handle, BLE_ERR_AUTH_FAIL);
+        } else if (s_passkey_issued) {
+            display_show_status("LINK SECURED", "CHECK MAC");
+        }
         return 0;
 
     default:
@@ -391,6 +470,10 @@ static int gap_event(struct ble_gap_event *event, void *argument)
 
 static void on_stack_reset(int reason)
 {
+    s_link_verified = false;
+    s_passkey_issued = false;
+    s_authenticated = false;
+    reset_transfer();
     ESP_LOGW(TAG, "NimBLE reset: %d", reason);
 }
 
@@ -411,10 +494,9 @@ static void nimble_host_task(void *parameter)
 
 void ble_transport_open_pairing(void)
 {
-    s_pairing_code = 1000 + (esp_random() % 9000);
+    s_pairing_started = xTaskGetTickCount();
     s_pairing_open = true;
-    s_pairing_expires = xTaskGetTickCount() + pdMS_TO_TICKS(60000);
-    display_show_pairing_code(s_pairing_code);
+    display_show_status("PAIRING OPEN", "PAIR ON MAC");
     ble_transport_notify_status(ASCIIDROP_STATUS_PAIRING_OPEN, 0);
     ESP_LOGI(TAG, "physical pairing window opened");
 }
@@ -438,10 +520,14 @@ void ble_transport_start(void)
     ble_hs_cfg.reset_cb = on_stack_reset;
     ble_hs_cfg.sync_cb = on_stack_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
-    ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+    ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_sc = 1;
-    ble_hs_cfg.sm_mitm = 0;
+    ble_hs_cfg.sm_sc_only = 1;
+    ble_hs_cfg.sm_mitm = 1;
+    ble_hs_cfg.sm_sec_lvl = 4;
+    ble_hs_cfg.sm_our_key_dist = BLE_HS_KEY_DIST_ID_KEY;
+    ble_hs_cfg.sm_their_key_dist = BLE_HS_KEY_DIST_ID_KEY;
     ble_store_config_init();
 
     nimble_port_freertos_init(nimble_host_task);

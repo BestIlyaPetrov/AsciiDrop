@@ -6,9 +6,10 @@ from sender.protocol import (
     TEXT_CHUNK,
     build_auth,
     build_begin,
+    build_claim,
+    check_link,
     format_status,
     iter_text_chunks,
-    parse_pairing_code,
     validate_ascii_text,
 )
 
@@ -34,10 +35,16 @@ class ProtocolTest(unittest.TestCase):
         self.assertEqual(b"".join(chunk[3:] for chunk in chunks), payload)
         self.assertEqual([int.from_bytes(chunk[1:3], "little") for chunk in chunks], [0, 4, 8])
 
-    def test_pairing_code_and_token_shape(self) -> None:
-        self.assertEqual(parse_pairing_code("0042"), 42)
-        with self.assertRaisesRegex(ValueError, "four-digit"):
-            parse_pairing_code("00042")
+    def test_secure_pairing(self) -> None:
+        check_link(bytearray([1, 2, 1]), claiming=True)
+        check_link(bytes([1, 2, 0]), claiming=False)
+        for status in (b"", bytes([1, 0, 0]), bytes([1, 2, 0]), bytes([1, 2, 2])):
+            with self.assertRaises(ValueError):
+                check_link(status, claiming=True)
+        token = bytes(range(OWNER_TOKEN_BYTES))
+        self.assertEqual(build_claim(token), bytes([1]) + token)
+        with self.assertRaises(ValueError):
+            build_claim(b"short")
         self.assertEqual(len(build_auth(bytes(OWNER_TOKEN_BYTES))), OWNER_TOKEN_BYTES + 1)
 
     def test_error_status_has_a_human_readable_reason(self) -> None:

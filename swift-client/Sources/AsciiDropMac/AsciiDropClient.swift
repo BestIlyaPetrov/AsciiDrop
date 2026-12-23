@@ -34,7 +34,7 @@ final class AsciiDropClient: NSObject, ObservableObject {
     private var active: CBPeripheral?
     private var control: CBCharacteristic?
     private var text: CBCharacteristic?
-    private var claimCode: UInt32?
+    private var claiming = false
     private var pendingToken: Data?
     private var frames: [(CBCharacteristic, Data)] = []
     private var timer: DispatchWorkItem?
@@ -98,14 +98,11 @@ final class AsciiDropClient: NSObject, ObservableObject {
         central.scanForPeripherals(withServices: [CBUUID(string: AsciiDropProtocol.service)])
     }
 
-    func join(code: String? = nil) {
+    func join(claim: Bool = false) {
         guard let selectedID, let peripheral = nearby[selectedID], !joining else { return }
-        do {
-            let parsed = try code.map { try AsciiDropProtocol.pairingCode($0) }
-            reset()
-            claimCode = parsed
-            connect(peripheral)
-        } catch { showError(error.localizedDescription) }
+        reset()
+        claiming = claim
+        connect(peripheral)
     }
 
     private func connect(_ peripheral: CBPeripheral) {
@@ -122,13 +119,13 @@ final class AsciiDropClient: NSObject, ObservableObject {
         state = .authenticating
         do {
             let frame: Data
-            if let claimCode {
+            if claiming {
                 var bytes = [UInt8](repeating: 0, count: 32)
                 guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
                     throw ClientError.message("Could not create a secure owner token.")
                 }
                 pendingToken = Data(bytes)
-                frame = AsciiDropProtocol.claimFrame(code: claimCode, token: Data(bytes))
+                frame = AsciiDropProtocol.claimFrame(token: Data(bytes))
                 status = "Pairing…"
             } else {
                 let token = try TokenStore.load(for: active.identifier)
@@ -151,7 +148,7 @@ final class AsciiDropClient: NSObject, ObservableObject {
             }
         }
         pendingToken = nil
-        claimCode = nil
+        claiming = false
         Stick.remember(stick)
         preferred = stick
         pairing = false
@@ -212,13 +209,17 @@ final class AsciiDropClient: NSObject, ObservableObject {
         control = nil
         text = nil
         pendingToken = nil
-        claimCode = nil
+        claiming = false
         // Never replay a partially sent command after reconnecting.
         frames = []
         sending = false
     }
 
     private func retry(_ reason: String? = nil) {
+        if claiming {
+            fail("Pairing interrupted. Forget AsciiDrop in macOS Bluetooth settings, then hold BOOT and pair again.")
+            return
+        }
         let interrupted = sending
         reset()
         guard central.state == .poweredOn else { state = .offline; return }
@@ -251,7 +252,7 @@ final class AsciiDropClient: NSObject, ObservableObject {
     }
 
     private func armTimeout() {
-        schedule(after: 20) { client in
+        schedule(after: claiming && state == .connecting ? 65 : 20) { client in
             if client.state == .authenticating {
                 client.fail("Authentication timed out. Retry the connection.")
             } else {
@@ -301,7 +302,7 @@ extension AsciiDropClient: CBCentralManagerDelegate, CBPeripheralDelegate {
         guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard let service = peripheral.services?.first(where: { $0.uuid == CBUUID(string: AsciiDropProtocol.service) }) else {
-            fail("The selected device does not provide the AsciiDrop service.")
+            fail("Update the stick firmware for LE Secure Connections and pair again.")
             return
         }
         peripheral.discoverCharacteristics([
@@ -322,7 +323,8 @@ extension AsciiDropClient: CBCentralManagerDelegate, CBPeripheralDelegate {
             fail("The stick is missing a required Bluetooth channel.")
             return
         }
-        peripheral.setNotifyValue(true, for: status)
+        self.status = claiming ? "Enter the stick’s six digits in the macOS Bluetooth dialog." : "Checking Bluetooth security…"
+        peripheral.readValue(for: status)
         armTimeout()
     }
 
@@ -337,7 +339,7 @@ extension AsciiDropClient: CBCentralManagerDelegate, CBPeripheralDelegate {
         guard peripheral == active else { return }
         if let error {
             if state == .authenticating {
-                let hint = claimCode == nil ? "Could not authenticate with the saved key." : "Check the code and pairing window."
+                let hint = !claiming ? "Could not authenticate with the saved key." : "Hold BOOT and pair again."
                 fail("\(hint) \(error.localizedDescription)")
             } else {
                 retry(error.localizedDescription)
@@ -361,9 +363,17 @@ extension AsciiDropClient: CBCentralManagerDelegate, CBPeripheralDelegate {
         guard peripheral == active else { return }
         if let error { fail(error.localizedDescription); return }
         guard let data = characteristic.value else { return }
+        if state == .connecting && !characteristic.isNotifying {
+            do {
+                try AsciiDropProtocol.checkLink(data, claiming: claiming)
+                peripheral.setNotifyValue(true, for: characteristic)
+                armTimeout()
+            } catch { fail(error.localizedDescription) }
+            return
+        }
         let message = AsciiDropProtocol.statusMessage(data)
         if data.first == 5, state == .authenticating {
-            fail(message + (claimCode == nil ? ". Retry or pair again." : ". Check the code and pairing window."))
+            fail(message + (!claiming ? ". Retry or pair again." : ". Hold BOOT and pair again."))
         } else {
             status = message
         }
